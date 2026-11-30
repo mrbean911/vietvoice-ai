@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ViệtVoice AI",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "Tự động dịch & thuyết minh video YouTube, bài đăng và mọi video trên X (Twitter) bằng AI + VieNeu Local (GPU) & Whisper.",
   "permissions": ["storage", "activeTab", "scripting", "nativeMessaging"],
   "options_page": "options.html",

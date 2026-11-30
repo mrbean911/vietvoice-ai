@@ -703,6 +703,7 @@
       return;
     }
     try { ensurePlayerControls(); } catch (e) { L('ensurePlayerControls lỗi:', e); }
+    try { updateStatusPill('Đang tải phụ đề…', 'loading'); } catch (e) { /* ignore */ }
     L(`=== Bắt đầu video ${videoId} ===`);
 
     try {
@@ -767,6 +768,7 @@
     S.seekTimer = null;
     S.lastSpoken = -1;
     renderOverlay(null);
+    updateStatusPill(null);
     syncPlayerControls();
   }
 
@@ -863,8 +865,9 @@
       const { cur, next } = locate(t);
       const base = cur >= 0 ? cur : next;
 
-      // Cập nhật phụ đề song ngữ nổi ngay theo mốc thời gian video
+      // Cập nhật phụ đề song ngữ nổi và pill trạng thái ở góc trên trái player
       try { renderOverlay(cur >= 0 ? S.cues[cur] : null); } catch (e) { /* ignore */ }
+      try { syncStatusPillFromState(cur); } catch (e) { /* ignore */ }
 
       // Khi người dùng đang kéo rê thanh timeline -> không spam dịch/TTS ở các điểm lướt qua
       if (S.isSeeking) return;
@@ -1421,8 +1424,142 @@
       #rexapf-player-ctrls .rex-pbtn:hover { background: rgba(255,255,255,.15); color: #fff; }
       #rexapf-player-ctrls .rex-pbtn.on { color: #ff7043; }
       #rexapf-player-ctrls .rex-pbtn.off { opacity: .5; }
+      #vv-status-pill {
+        position: absolute; top: 14px; left: 14px; z-index: 63;
+        display: inline-flex; align-items: center; gap: 9px;
+        padding: 5px 13px 5px 6px; border-radius: 999px;
+        background: rgba(15, 15, 18, 0.84); backdrop-filter: blur(8px);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.38);
+        color: #fff; font: 600 13px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        pointer-events: auto; user-select: none; cursor: pointer;
+        transition: opacity .22s ease, transform .22s ease;
+      }
+      #vv-status-pill[hidden] { display: none !important; }
+      #vv-status-pill.idle { opacity: .72; }
+      #vv-status-pill.idle:hover { opacity: 1; }
+      #vv-status-pill .vv-logo {
+        width: 22px; height: 22px; border-radius: 7px;
+        background: linear-gradient(135deg, #ef4444, #d32f2f);
+        display: grid; place-items: center; color: #fff; flex-shrink: 0;
+        box-shadow: 0 1px 6px rgba(229, 57, 53, .45);
+      }
+      #vv-status-pill .vv-txt { white-space: nowrap; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+      #vv-status-pill .vv-eq {
+        display: inline-flex; align-items: flex-end; gap: 2.5px; height: 13px; margin-left: 1px;
+      }
+      #vv-status-pill .vv-eq i {
+        display: block; width: 3px; border-radius: 2px; background: #ef4444; height: 5px;
+      }
+      #vv-status-pill.speaking .vv-eq i:nth-child(1) { animation: vv-eq-bar .65s ease-in-out infinite; }
+      #vv-status-pill.speaking .vv-eq i:nth-child(2) { animation: vv-eq-bar .65s ease-in-out .16s infinite; }
+      #vv-status-pill.speaking .vv-eq i:nth-child(3) { animation: vv-eq-bar .65s ease-in-out .32s infinite; }
+      #vv-status-pill.idle .vv-eq i:nth-child(1) { height: 5px; opacity: .7; }
+      #vv-status-pill.idle .vv-eq i:nth-child(2) { height: 10px; opacity: .85; }
+      #vv-status-pill.idle .vv-eq i:nth-child(3) { height: 7px; opacity: .7; }
+      #vv-status-pill .vv-spin {
+        width: 13px; height: 13px; border-radius: 50%;
+        border: 2px solid rgba(239, 68, 68, .28); border-top-color: #ef4444;
+        animation: vv-spin .75s linear infinite; flex-shrink: 0;
+      }
+      @keyframes vv-eq-bar {
+        0%, 100% { height: 4px; }
+        50% { height: 13px; }
+      }
+      @keyframes vv-spin {
+        to { transform: rotate(360deg); }
+      }
     `;
     (document.head || document.documentElement).appendChild(st);
+  }
+
+  let statusPillEl = null;
+  let statusPillTxt = null;
+  let statusPillEq = null;
+  let statusPillSpin = null;
+  let statusPillHiddenByUser = false;
+
+  function ensureStatusPill() {
+    const player = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
+    if (!player) return null;
+    injectPlayerStyles();
+    if (statusPillEl && statusPillEl.isConnected && player.contains(statusPillEl)) return statusPillEl;
+
+    const pill = document.createElement('div');
+    pill.id = 'vv-status-pill';
+    pill.hidden = true;
+    pill.title = 'ViệtVoice AI (bấm để ẩn tạm thông báo)';
+    pill.innerHTML =
+      '<span class="vv-logo"><svg width="13" height="13" viewBox="0 0 24 24" fill="none">' +
+      '<path d="M12 2L14.6 9.4L22 12L14.6 14.6L12 22L9.4 14.6L2 12L9.4 9.4L12 2Z" fill="currentColor"/>' +
+      '</svg></span>' +
+      '<span class="vv-txt">Đang tải…</span>' +
+      '<span class="vv-spin" hidden></span>' +
+      '<span class="vv-eq" hidden><i></i><i></i><i></i></span>';
+
+    pill.addEventListener('click', (e) => {
+      e.stopPropagation();
+      statusPillHiddenByUser = true;
+      pill.hidden = true;
+    });
+
+    player.appendChild(pill);
+    statusPillEl = pill;
+    statusPillTxt = pill.querySelector('.vv-txt');
+    statusPillSpin = pill.querySelector('.vv-spin');
+    statusPillEq = pill.querySelector('.vv-eq');
+    return pill;
+  }
+
+  function updateStatusPill(text, mode = 'idle') {
+    if (!text || !settings.enabled) {
+      if (statusPillEl) statusPillEl.hidden = true;
+      if (!text) statusPillHiddenByUser = false;
+      return;
+    }
+    if (statusPillHiddenByUser && mode !== 'loading') return;
+    const pill = ensureStatusPill();
+    if (!pill) return;
+    statusPillTxt.textContent = text;
+    pill.className = mode || 'idle';
+    const isLoad = mode === 'loading';
+    const isEq = mode === 'speaking' || mode === 'idle';
+    statusPillSpin.hidden = !isLoad;
+    statusPillEq.hidden = !isEq;
+    pill.hidden = false;
+  }
+
+  function syncStatusPillFromState(cur) {
+    if (!settings.enabled || !S.active || isAdShowing()) {
+      if (statusPillEl) statusPillEl.hidden = true;
+      return;
+    }
+    const total = S.cues.length;
+    const translated = S.cues.filter((c) => c.vi).length;
+    const curCue = cur >= 0 ? S.cues[cur] : null;
+    const waitingCur = curCue && !curCue.vi && !curCue.skip;
+
+    if (S.errTrans && !translated) {
+      updateStatusPill('⚠ ' + S.errTrans.slice(0, 34), 'error');
+      return;
+    }
+    if (S.isSeeking) {
+      updateStatusPill('Đang đồng bộ vị trí…', 'loading');
+      return;
+    }
+    if ((S.translating || S.fastTranslating) && (translated === 0 || waitingCur)) {
+      updateStatusPill(`Đang dịch phụ đề… (${translated}/${total})`, 'loading');
+      return;
+    }
+    if (S.speaking) {
+      updateStatusPill('Đang thuyết minh', 'speaking');
+      return;
+    }
+    if (S.translating || S.fastTranslating) {
+      updateStatusPill(`Đang dịch… (${translated}/${total})`, 'loading');
+      return;
+    }
+    updateStatusPill('Đang thuyết minh', 'idle');
   }
 
   let overlayEl = null;
