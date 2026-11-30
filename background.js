@@ -1006,7 +1006,7 @@ async function vieneuLocalTranscribe(mediaUrl, language = 'auto') {
     const s = await getSettings();
     const base = normalizeLocalUrl(s.vieneuLocalUrl);
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 120000);
+    const timer = setTimeout(() => ctrl.abort(), 300000);
     let res;
     try {
       res = await fetch(base + '/v1/audio/transcribe', {
@@ -1033,7 +1033,7 @@ async function vieneuLocalTranscribe(mediaUrl, language = 'auto') {
       ok: false,
       code: aborted ? 'TIMEOUT' : 'OFFLINE',
       message: aborted
-        ? 'Whisper xử lý quá lâu (>2 phút).'
+        ? 'Whisper xử lý quá lâu (>5 phút).'
         : 'Chưa bật VieNeu Local Server (hãy bấm ▶ Bật Server trong popup ViệtVoice AI).'
     };
   }

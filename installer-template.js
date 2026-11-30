@@ -318,12 +318,12 @@ class WhisperTranscriber:
             "-vn",
             "-ac", "1",
             "-ar", "16000",
-            "-t", "900",
+            "-t", "7200",
             "-f", "wav",
             out_wav,
         ]
         creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-        proc = subprocess.run(cmd, capture_output=True, timeout=90, creationflags=creationflags)
+        proc = subprocess.run(cmd, capture_output=True, timeout=300, creationflags=creationflags)
         if proc.returncode != 0 or not os.path.exists(out_wav) or os.path.getsize(out_wav) < 1000:
             err = (proc.stderr or b"").decode("utf-8", errors="ignore").strip()
             raise RuntimeError(f"Không tách được âm thanh từ video ({err[:180] or 'link hết hạn/không hỗ trợ'})")

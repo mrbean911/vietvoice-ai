@@ -28,6 +28,9 @@ Chạy **100% cục bộ** (Vanilla JS/HTML/CSS, không backend trung gian, khô
 
 ## Lịch sử cập nhật (Changelog)
 
+### v3.2.1
+- **Nâng giới hạn độ dài video trên X lên 2 tiếng:** Gỡ mốc cắt 15 phút (`900s` → `7200s`) khi tách âm thanh Whisper và nâng timeout lên 5 phút để thuyết minh trọn vẹn các video dài trên X.
+
 ### v3.2.0
 - **Pill trạng thái nổi trên trình phát & Đồng bộ bộ nhận diện Logo:** Thêm thông báo nổi góc trên trái video YouTube (*Đang tải phụ đề…* → *Đang dịch phụ đề…* → *Đang thuyết minh* kèm 3 cột sóng âm thanh đỏ), hỗ trợ cả Fullscreen; đồng bộ toàn bộ icon extension (`16/32/48/128px`) theo logo vuông bo góc đỏ ngôi sao 4 cánh.
 
