@@ -182,16 +182,25 @@
     return false;
   }
 
+  function emitXhsMap() {
+    if (!xhsByNoteId.size) return;
+    const items = [];
+    for (const [id, url] of xhsByNoteId) items.push({ id, url });
+    post({ type: 'XHS_MAP', items: items.slice(-200) });
+  }
+
   function checkInitialGlobals() {
     if (IS_XHS) {
       const curId = currentXhsNoteId();
       if (curId && xhsByNoteId.has(curId)) {
+        emitXhsMap();
         post({ type: 'MEDIA_URL', url: xhsByNoteId.get(curId), kind: 'xhs-map' });
         return;
       }
       if (window.__INITIAL_STATE__) {
         const urls = [];
         scanXhsJson(window.__INITIAL_STATE__, urls);
+        emitXhsMap();
         if (curId && xhsByNoteId.has(curId)) {
           post({ type: 'MEDIA_URL', url: xhsByNoteId.get(curId), kind: 'xhs-state-id' });
           return;
@@ -219,6 +228,7 @@
       try {
         const urls = [];
         scanXhsJson(JSON.parse(text), urls);
+        emitXhsMap();
         const curId = currentXhsNoteId();
         const chosen = (curId && xhsByNoteId.get(curId)) || urls[0];
         if (chosen) post({ type: 'MEDIA_URL', url: chosen, kind: 'xhs-json' });

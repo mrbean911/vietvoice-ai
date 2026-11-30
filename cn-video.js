@@ -27,11 +27,26 @@
   let settings = { ...DEFAULTS };
   let capturedMediaUrl = '';
   const douyinMap = new Map(); // awemeId -> exact video url
-  let lastDouyinUrl = '';
-  let lastDouyinHref = '';
+  const xhsMap = new Map(); // noteId -> exact video url
+  let lastPlayedUrl = '';
+  let lastPlayedHref = '';
+  let lastSeenHref = location.href;
   let activeDub = null;
 
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  function hashKey(str) {
+    let h = 2166136261;
+    const s = String(str || '');
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36);
+  }
+  function currentXhsNoteId() {
+    const m = /\/(?:explore|discovery\/item)\/([a-z0-9]+)/i.exec(location.pathname);
+    return m ? m[1] : null;
+  }
 
   function sendBg(msg) {
     return new Promise((resolve) => {
@@ -60,6 +75,13 @@
         if (it && it.id && it.url) {
           douyinMap.set(String(it.id), String(it.url));
           if (douyinMap.size > 300) douyinMap.delete(douyinMap.keys().next().value);
+        }
+      }
+    } else if (d.type === 'XHS_MAP' && Array.isArray(d.items)) {
+      for (const it of d.items) {
+        if (it && it.id && it.url) {
+          xhsMap.set(String(it.id), String(it.url));
+          if (xhsMap.size > 300) xhsMap.delete(xhsMap.keys().next().value);
         }
       }
     } else if (d.type === 'DOUYIN_ACTIVE_RESULT' && d.reqId != null) {
@@ -177,6 +199,12 @@
       return null;
     }
 
+    // Ưu tiên 2 (RedNote / XHS): tra đúng noteId trên URL hiện tại trong xhsMap
+    if (IS_XHS) {
+      const nid = currentXhsNoteId();
+      if (nid && xhsMap.has(nid)) return xhsMap.get(nid);
+    }
+
     if (capturedMediaUrl) return capturedMediaUrl;
     return null;
   }
@@ -212,8 +240,8 @@
     }
     stopActiveDub();
 
-    // Nhờ cn-inject.js quét lại đúng video đang phát (né URL của video cũ nếu vừa chuyển sang video mới)
-    const avoidUrl = (IS_DOUYIN && lastDouyinHref && lastDouyinHref !== location.href) ? lastDouyinUrl : '';
+    // Nhờ cn-inject.js quét lại đúng video đang phát (né URL của video cũ nếu vừa chuyển sang bài/video mới)
+    const avoidUrl = (lastPlayedHref && lastPlayedHref !== location.href) ? lastPlayedUrl : '';
     let mediaUrl = resolveMediaUrl(videoEl);
     if (avoidUrl && mediaUrl && mediaUrl.split('?')[0] === avoidUrl.split('?')[0]) mediaUrl = null;
     let resolvedDouyinId = IS_DOUYIN ? findDouyinIdForVideo(videoEl) : null;
@@ -235,10 +263,8 @@
       setTimeout(() => { btn.textContent = DEFAULT_BTN_LABEL; }, 2500);
       return;
     }
-    if (IS_DOUYIN) {
-      lastDouyinUrl = mediaUrl;
-      lastDouyinHref = location.href;
-    }
+    lastPlayedUrl = mediaUrl;
+    lastPlayedHref = location.href;
 
     const dub = {
       video: videoEl,
@@ -284,9 +310,10 @@
           return { i: idx, t: c.text, d };
         });
         const douyinAid = resolvedDouyinId || (IS_DOUYIN ? findDouyinIdForVideo(videoEl) : null);
+        const mediaHash = hashKey(mediaUrl.split('?')[0]);
         const vidKey = IS_DOUYIN
-          ? ('douyin_' + (douyinAid || Date.now()))
-          : ('xhs_' + location.pathname.replace(/[^a-z0-9]/gi, '').slice(-16));
+          ? ('douyin_' + (douyinAid || mediaHash))
+          : ('xhs_' + (currentXhsNoteId() || 'n') + '_' + mediaHash + '_' + cues.length);
         const r = await sendBg({
           type: 'TRANSLATE_BATCH',
           videoId: vidKey,
@@ -488,6 +515,11 @@
   }
 
   function scan() {
+    if (location.href !== lastSeenHref) {
+      lastSeenHref = location.href;
+      capturedMediaUrl = '';
+      if (activeDub && activeDub.startHref !== location.href) stopActiveDub();
+    }
     injectStyles();
     document.querySelectorAll('video').forEach(decorateVideo);
   }

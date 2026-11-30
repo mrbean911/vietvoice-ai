@@ -32,6 +32,11 @@ Chạy **100% cục bộ** (Vanilla JS/HTML/CSS, không backend trung gian, khô
 
 ## Lịch sử cập nhật (Changelog)
 
+### v3.7.2
+- **Sửa triệt để lỗi lưu bản dịch cũ trên RedNote / Xiaohongshu:**
+  - Tự động xóa hộp bản dịch bài viết & bình luận cũ ngay khi Vue chuyển sang bài khác trên cùng khung DOM.
+  - Tra chính xác link video theo `noteId` (`XHS_MAP`), xóa `capturedMediaUrl` khi đổi bài và băm khóa lưu cache theo từng URL video (`xhs_<noteId>_<hash>`) để không bao giờ lẫn bản dịch giữa 2 video.
+
 ### v3.7.1
 - **Chế độ thuyết minh thông minh theo từng nền tảng (tránh treo/nghẽn GPU khi lướt feed):**
   - **YouTube (có phụ đề CC sẵn):** Giữ nguyên chế độ **tự động thuyết minh** ngay khi mở video.

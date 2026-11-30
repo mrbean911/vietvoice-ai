@@ -193,6 +193,8 @@
   }
 
   /* ---- Nút dịch nhanh cho khối đơn (tiêu đề / bình luận) ---- */
+  const boundResetters = new Set();
+
   function attachSimpleTranslator(el, { small = false, mode = 'cn_article', allowAnyForeign = false } = {}) {
     if (!el || el.dataset.vvCnBound) return;
     const raw = (el.innerText || '').trim();
@@ -211,10 +213,30 @@
     box.className = 'vv-cn-box' + (small ? ' sm' : '');
     box.hidden = true;
 
+    let translatedSrc = '';
+
+    const checkReset = () => {
+      if (!el.isConnected) {
+        boundResetters.delete(checkReset);
+        return;
+      }
+      const cur = (el.innerText || '').trim();
+      if (translatedSrc && cur !== translatedSrc) {
+        translatedSrc = '';
+        box.textContent = '';
+        box.hidden = true;
+        delete box.dataset.err;
+        btn.classList.remove('active');
+        btn.textContent = '✦ Dịch';
+      }
+    };
+    boundResetters.add(checkReset);
+
     btn.addEventListener('click', async (e) => {
       e.preventDefault();
       e.stopPropagation();
-      if (!box.hidden && !box.dataset.err) {
+      const cur = (el.innerText || '').trim();
+      if (!box.hidden && !box.dataset.err && cur === translatedSrc) {
         box.hidden = true;
         btn.classList.remove('active');
         btn.textContent = '✦ Dịch';
@@ -223,7 +245,8 @@
       btn.disabled = true;
       btn.textContent = '⏳ Đang dịch…';
       try {
-        const vi = await translateCnText((el.innerText || '').trim(), mode);
+        const vi = await translateCnText(cur, mode);
+        translatedSrc = cur;
         delete box.dataset.err;
         box.textContent = vi;
         box.hidden = false;
@@ -389,9 +412,14 @@
   /* ================================================================ */
   function decorateXhsNote(noteEl) {
     if (!noteEl || noteEl.dataset.vvCnBound) return;
+    const getNoteText = () => {
+      const t = noteEl.querySelector('#detail-title, .title');
+      const d = noteEl.querySelector('#detail-desc, .desc, .note-text');
+      return [t && t.innerText, d && d.innerText].filter(Boolean).join('\n\n').trim();
+    };
     const titleEl = noteEl.querySelector('#detail-title, .title');
     const descEl = noteEl.querySelector('#detail-desc, .desc, .note-text');
-    const combined = [titleEl && titleEl.innerText, descEl && descEl.innerText].filter(Boolean).join('\n\n').trim();
+    const combined = getNoteText();
     if (combined.length < 3 || looksVietnamese(combined)) return;
     noteEl.dataset.vvCnBound = '1';
 
@@ -415,9 +443,35 @@
     box.className = 'vv-cn-box';
     box.hidden = true;
 
+    let translatedSrc = '';
+    let translatedHref = '';
+
+    const resetIfChanged = () => {
+      if (!noteEl.isConnected) {
+        boundResetters.delete(resetIfChanged);
+        return;
+      }
+      const curText = getNoteText();
+      if ((translatedSrc && curText !== translatedSrc) || (translatedHref && location.href !== translatedHref)) {
+        translatedSrc = '';
+        translatedHref = '';
+        box.textContent = '';
+        box.hidden = true;
+        delete box.dataset.err;
+        status.textContent = '';
+        btnTrans.classList.remove('active');
+        btnTrans.textContent = '✦ Dịch bài (XHS)';
+        if (activeSpeakState && activeSpeakState.btn === btnSpeak) stopReading();
+      }
+    };
+    boundResetters.add(resetIfChanged);
+
     async function ensureXhsTranslated() {
-      const textNow = [titleEl && titleEl.innerText, descEl && descEl.innerText].filter(Boolean).join('\n\n').trim();
+      const textNow = getNoteText();
+      if (!textNow) throw new Error('Không tìm thấy nội dung bài viết');
       const vi = await translateCnText(textNow, 'cn_xhs');
+      translatedSrc = textNow;
+      translatedHref = location.href;
       box.textContent = vi;
       box.hidden = false;
       return vi;
@@ -426,7 +480,8 @@
     btnTrans.addEventListener('click', async (e) => {
       e.preventDefault();
       e.stopPropagation();
-      if (!box.hidden && !box.dataset.err) {
+      const curText = getNoteText();
+      if (!box.hidden && !box.dataset.err && curText === translatedSrc && location.href === translatedHref) {
         box.hidden = true;
         btnTrans.classList.remove('active');
         btnTrans.textContent = '✦ Dịch bài (XHS)';
@@ -481,6 +536,9 @@
 
   function scanPage() {
     injectStyles();
+    for (const fn of boundResetters) {
+      try { fn(); } catch (e) { /* ignore */ }
+    }
     if (IS_ZHIHU) {
       document.querySelectorAll('.QuestionHeader-title, .Post-Title').forEach((el) =>
         attachSimpleTranslator(el, { small: true, mode: 'cn_article' })
