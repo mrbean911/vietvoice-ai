@@ -23,6 +23,23 @@ Chạy **100% cục bộ** (Vanilla JS/HTML/CSS, không backend trung gian, khô
    - Tab **Dịch & AI**: chọn **RexAPF / DeepSeek / ChatGPT** và nhập API Key của bạn.
    - Tab **Giọng đọc**: chọn **VieNeu Local** → bấm **⬇ Tải & Cài ngay** rồi click đúp file `CaiDat-VieNeu-Local.bat` vừa tải để máy tự cài đặt & kết nối tự động (chỉ cần chạy 1 lần duy nhất).
 
+## Lịch sử cập nhật (Changelog)
+
+### v2.8.0
+- **Tối ưu kéo tua timeline không bị hẫng:** Bổ sung lô dịch nhanh ưu tiên `4 câu` ngay vị trí vừa tua (chạy song song không bị chặn bởi lô nền cũ), chống spam request khi kéo rê (`debounce 180ms`) và bắt nhịp đọc câu sát kế tiếp mượt hơn.
+
+### v2.7.0
+- **Cải thiện chất lượng dịch & nối câu tự nhiên:** Gom phụ đề thông minh, tự khử từ lặp ở ranh giới auto-caption, không cắt ngang xương ở từ nối/giới từ; nâng cấp prompt dịch liền mạch không lặp từ giữa 2 câu; giảm độ trễ nối câu (`120ms`).
+
+### v2.6.0
+- **Tự động chọn cổng rảnh (Auto-Port) cho VieNeu Local:** Chuyển cổng mặc định sang `18765`, tự quét cổng trống nếu bị phần mềm khác chiếm, nhận diện bằng chữ ký riêng và tự đồng bộ URL về extension.
+
+### v2.5.2
+- **Khóa 2 lớp âm lượng tiếng gốc:** Giữ phẳng mức âm lượng tiếng gốc xuyên suốt video khi đang bật thuyết minh, chặn tuyệt đối việc YouTube (*Stable Volume* / đổi chất lượng / quảng cáo) tự đẩy tiếng gốc vọt lên 100%.
+
+### v2.5.1
+- **Giao diện hiện đại & Bộ cài tự động 1-click:** Tách gọn Popup điều khiển nhanh và Trang Cài đặt đầy đủ (sidebar + lưới 25 giọng VieNeu Local + hỗ trợ **RexAPF, DeepSeek, ChatGPT**), tự sinh bộ cài `CaiDat-VieNeu-Local.bat` cho máy Windows mới và tự dọn kịch bản cũ/RAM âm thanh.
+
 ## Tác giả & Bản quyền
 
 - **Tác giả:** Mr Bean

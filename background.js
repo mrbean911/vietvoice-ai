@@ -12,21 +12,20 @@ const DEFAULTS = {
   model: 'deepseek-v4.1-flash',
   voice: 'vieneu_local',
   duckPercent: 15,
-  vieneuLocalUrl: 'http://127.0.0.1:8765',
+  vieneuLocalUrl: 'http://127.0.0.1:18765',
   vieneuLocalVoice: '',
   cachePolicy: 'session' // 'session' | 'off' | '1d' | '7d'
 };
 
 const BATCH_SYSTEM_PROMPT = [
-  'Bạn là biên dịch viên phụ đề video, dịch sang tiếng Việt để làm GIỌNG THUYẾT MINH đọc đồng bộ với hình.',
-  'Mục tiêu số 1: bản dịch phải đọc xong trong thời lượng khả dụng, nên CỰC KỲ SÚC TÍCH.',
-  'Quy tắc:',
-  '- Dịch cực kỳ súc tích: lược bỏ từ nối rườm rà (thì, là, rằng, mà, của, những, các, một cách...), từ đệm, lặp ý, lời chào thừa.',
-  '- Ưu tiên từ ngữ ngắn, quen thuộc, dễ nghe, văn nói tự nhiên. Số âm tiết tiếng Việt xấp xỉ hoặc ít hơn số từ gốc;',
-  '  nếu có "d" (số giây khả dụng) thì mỗi câu chỉ nên có tối đa khoảng 4–5 âm tiết/giây × d.',
-  '- Giữ đúng ý chính, không bịa thêm. Giữ nguyên tên riêng, thương hiệu; viết số/đơn vị theo cách dễ đọc thành tiếng.',
-  '- Các câu liên tiếp cùng mạch nội dung thì dịch mượt theo ngữ cảnh, nhưng mỗi phần tử vẫn là một câu riêng.',
-  '- Đầu vào là JSON array các object {"i": số thứ tự, "t": "câu gốc", "d": số giây khả dụng (có thể không có)}.',
+  'Bạn là biên dịch viên thuyết minh video chuyên nghiệp, dịch sang tiếng Việt văn nói tự nhiên để đọc liền mạch bằng giọng AI (VieNeu TTS).',
+  'Quy tắc quan trọng nhất để câu đọc MƯỢT, KHÔNG BỊ NGẮT QUÃNG hay LẶP TỪ:',
+  '- Đọc hiểu trọn vẹn cả đoạn (nhiều câu liên tiếp) trước khi dịch. Phụ đề tự động YouTube thường bị cắt lửng giữa chừng 1 câu thành 2 phần liên tiếp.',
+  '- NỐI MẠCH LIỀN LẠC giữa câu i và câu i+1: tuyệt đối KHÔNG lặp lại từ ở điểm nối (ví dụ: nếu câu i kết thúc bằng "tôi đang đi" thì câu i+1 phải nối tiếp thẳng "ra chợ mua đồ", KHÔNG viết lại "đi chợ...").',
+  '- Khi 1 câu gốc bị tách lửng giữa mệnh đề, hãy chia vế hợp lý sao cho cả hai vế đều đọc tự nhiên; dùng dấu phẩy đúng nhịp thở, tránh đặt dấu chấm cứng khi ý vẫn đang nối sang câu sau.',
+  '- Dịch tự nhiên, giàu nhịp điệu như người Việt kể chuyện/thuyết minh thật; lược bỏ từ đệm thừa để đọc kịp thời lượng "d" (tối đa khoảng 4.5–5.5 âm tiết/giây × d).',
+  '- Giữ đúng ý chính, không bịa thêm. Giữ nguyên tên riêng, thương hiệu, thuật ngữ tiếng Anh quen thuộc; viết số/đơn vị sao cho dễ đọc thành tiếng.',
+  '- Đầu vào là JSON array các object {"i": số thứ tự, "t": "câu gốc", "d": số giây khả dụng}.',
   '- Đầu ra CHỈ là một JSON array hợp lệ gồm các object {"i": số thứ tự, "t": "bản dịch tiếng Việt"},',
   '  đúng số lượng, đúng thứ tự và đúng giá trị "i" như đầu vào. Không markdown, không giải thích, không văn bản thừa.'
 ].join('\n');
@@ -790,9 +789,9 @@ const NATIVE_HOST_NAME = 'com.vietvoice.vieneu_local';
 function extractPortFromUrl(rawUrl) {
   try {
     const u = new URL(normalizeLocalUrl(rawUrl));
-    return Number(u.port) || 8765;
+    return Number(u.port) || 18765;
   } catch (e) {
-    return 8765;
+    return 18765;
   }
 }
 
@@ -819,6 +818,10 @@ async function vieneuLocalControl(action, rawUrl) {
             });
             return;
           }
+          // Tự động đồng bộ URL cổng mới nếu Native Host tự chọn cổng rảnh khác
+          if (res && res.ok && res.url && res.url !== s.vieneuLocalUrl) {
+            chrome.storage.local.set({ vieneuLocalUrl: res.url }).catch(() => {});
+          }
           resolve(res || { ok: false, code: 'EMPTY', message: 'Không có phản hồi từ Native Host.' });
         }
       );
@@ -843,10 +846,18 @@ async function vieneuLocalVoices(rawUrl) {
       return {
         ok: false,
         code: 'OFFLINE',
-        message: 'Không kết nối được server local. Hãy chạy file start-vieneu-local.bat trước.'
+        message: 'Server đang tắt.'
       };
     }
     const health = hRes && hRes.ok ? await hRes.json().catch(() => null) : null;
+    // Kiểm tra chữ ký để không nhận nhầm phần mềm khác đang chiếm cùng cổng
+    if (!health || (health.app && health.app !== 'vietvoice-vieneu-local') || !('ready' in health && 'voices_count' in health)) {
+      return {
+        ok: false,
+        code: 'PORT_CONFLICT',
+        message: 'Cổng hiện tại đang bị phần mềm khác sử dụng. Bấm Bật Server để tự đổi sang cổng trống.'
+      };
+    }
     const vData = vRes && vRes.ok ? await vRes.json().catch(() => null) : null;
     const voices = Array.isArray(vData && vData.voices) ? vData.voices : [];
     return {

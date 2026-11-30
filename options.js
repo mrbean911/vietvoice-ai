@@ -48,7 +48,7 @@
     model: 'deepseek-v4.1-flash',
     cachedModels: [],
     voice: 'vieneu_local',
-    vieneuLocalUrl: 'http://127.0.0.1:8765',
+    vieneuLocalUrl: 'http://127.0.0.1:18765',
     vieneuLocalVoice: '',
     speechRate: 1.0,
     duckPercent: 15,
@@ -458,6 +458,12 @@
         action: 'status',
         url
       }).catch(() => null);
+      if (nh && nh.ok && nh.running && nh.url && nh.url !== url) {
+        state.vieneuLocalUrl = nh.url;
+        els.vlUrl.value = nh.url;
+        await chrome.storage.local.set({ vieneuLocalUrl: nh.url });
+        return checkServer();
+      }
       const notInstalled = !!(nh && nh.code === 'NATIVE_ERR');
       if (els.setupBanner) els.setupBanner.hidden = !notInstalled;
       els.btnStartSrv.hidden = notInstalled;
@@ -488,6 +494,11 @@
         els.srvStatusHint.textContent = '✗ ' + ((r && r.message) || 'Không bật được server');
         els.srvStatusHint.className = 'hint err';
         return;
+      }
+      if (r.url && r.url !== els.vlUrl.value.trim()) {
+        state.vieneuLocalUrl = r.url;
+        els.vlUrl.value = r.url;
+        await chrome.storage.local.set({ vieneuLocalUrl: r.url });
       }
       let tries = 0;
       pollTimer = setInterval(async () => {

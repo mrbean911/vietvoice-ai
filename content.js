@@ -21,7 +21,7 @@
     duckPercent: 15,
     speechRate: 1.0,
     dubVolume: 100,
-    vieneuLocalUrl: 'http://127.0.0.1:8765',
+    vieneuLocalUrl: 'http://127.0.0.1:18765',
     vieneuLocalVoice: '',
     showOverlay: true,
     subBilingual: false,
@@ -30,7 +30,9 @@
     origMuted: false
   };
 
-  const BATCH_SIZE = 15;        // số câu mỗi lần gọi API
+  const BATCH_SIZE = 15;        // số câu mỗi lần gọi API nền
+  const FAST_SEEK_BATCH = 4;    // lô dịch nhanh ưu tiên ngay vị trí vừa tua (phản hồi ~1s)
+  const SEEK_DEBOUNCE_MS = 180; // đợi thả chuột timeline xong mới bắn request dịch + TTS
   const LOOKAHEAD = 90;         // giây dịch trước (vùng đệm tối thiểu)
   const PREFETCH_AT = 7;        // xem tới câu thứ 7 của lô -> tải trước lô kế
   const MAX_RATE = 1.45;        // tốc độ phát tối đa
@@ -38,8 +40,7 @@
   const GAP_SPLIT = 1.2;        // khoảng lặng (giây) để tách câu
   const LATE_TOL = 2.0;         // trễ tối đa (giây) vẫn còn đọc
   const PREFETCH_AHEAD = 3;     // số câu TTS tải trước
-  const EDGE_WAIT_MS = 2500;    // chờ Edge TTS tối đa trước khi dùng giọng Chrome
-  const TICK_MS = 250;
+  const TICK_MS = 120;          // nhịp kiểm tra nhanh giúp nối câu mượt, không khựng
 
   const L = (...a) => console.log('[RexAPF]', ...a);
   const log = L;
@@ -60,6 +61,9 @@
     video: null,
     // dịch
     translating: false,
+    fastTranslating: false,
+    isSeeking: false,
+    seekTimer: null,
     halted: false,
     failStreak: 0,
     retryAt: 0,
@@ -206,19 +210,59 @@
     return raw;
   }
 
-  /** Gom các dòng ngắn thành câu hoàn chỉnh */
+  /** Gom các dòng ngắn thành câu hoàn chỉnh, tránh cắt ngang xương giữa mệnh đề & khử từ lặp ở ranh giới */
+  const DANGLING_END_RE = /\b(a|an|the|to|of|in|on|at|for|with|from|by|about|into|onto|over|under|and|or|but|so|if|when|while|because|that|which|who|whom|whose|this|these|those|my|your|his|her|its|our|their|is|are|was|were|be|been|being|am|have|has|had|do|does|did|will|would|can|could|should|may|might|must|going|want|need|like|just|very|really|also|even|not|no)$/i;
+
+  function appendNoDupOverlap(prevText, nextText) {
+    const a = String(prevText || '').trim();
+    const b = String(nextText || '').trim();
+    if (!a) return b;
+    if (!b) return a;
+    const aw = a.split(/\s+/);
+    const bw = b.split(/\s+/);
+    const maxK = Math.min(4, aw.length, bw.length);
+    for (let k = maxK; k >= 1; k--) {
+      const tail = aw.slice(-k).join(' ').toLowerCase();
+      const head = bw.slice(0, k).join(' ').toLowerCase();
+      if (tail === head) {
+        const rest = bw.slice(k).join(' ');
+        return rest ? a + ' ' + rest : a;
+      }
+    }
+    return a + ' ' + b;
+  }
+
   function mergeCues(raw) {
     const out = [];
     let cur = null;
     const flush = () => { if (cur) { out.push(cur); cur = null; } };
-    for (const r of raw) {
+    for (let idx = 0; idx < raw.length; idx++) {
+      const r = raw[idx];
+      const next = raw[idx + 1];
       if (cur && r.start - cur.end > GAP_SPLIT) flush();
       if (!cur) cur = { start: r.start, end: r.end, text: r.text };
       else {
-        cur.text += ' ' + r.text;
+        cur.text = appendNoDupOverlap(cur.text, r.text);
         cur.end = Math.max(cur.end, r.end);
       }
-      if (/[.!?…。！？]["')\]»”’]?$/.test(cur.text) || cur.text.length > 180 || cur.end - cur.start > 10) {
+      const dur = cur.end - cur.start;
+      const len = cur.text.length;
+      const hasHardEnd = /[.!?…。！？]["')\]»”’]?$/.test(cur.text);
+      const hasSoftEnd = /[,;:，；：]["')\]»”’]?$/.test(cur.text);
+      const nextGap = next ? (next.start - cur.end) : 99;
+      const endsDangling = DANGLING_END_RE.test(cur.text.trim());
+
+      // 1) Có dấu kết câu rõ ràng -> ngắt câu chuẩn
+      if (hasHardEnd && (len >= 28 || dur >= 2.2 || nextGap >= 0.45)) {
+        flush();
+      // 2) Phụ đề tự động không có dấu chấm: ưu tiên ngắt ở dấu phẩy hoặc khoảng nghỉ hơi tự nhiên
+      } else if (!endsDangling && ((hasSoftEnd && (len >= 115 || dur >= 6.5)) || (nextGap >= 0.55 && (len >= 95 || dur >= 5.5)))) {
+        flush();
+      // 3) Ngưỡng an toàn: chỉ cắt khi đủ dài và không rơi vào từ nối/giới từ lửng
+      } else if (!endsDangling && (len >= 185 || dur >= 10.5)) {
+        flush();
+      // 4) Ngưỡng cứng tối đa (tránh 1 câu quá dài khó đồng bộ)
+      } else if (len >= 240 || dur >= 13.5) {
         flush();
       }
     }
@@ -717,6 +761,10 @@
     unbindVideo();
     S.cues = [];
     S.translating = false;
+    S.fastTranslating = false;
+    S.isSeeking = false;
+    clearTimeout(S.seekTimer);
+    S.seekTimer = null;
     S.lastSpoken = -1;
     renderOverlay(null);
     syncPlayerControls();
@@ -728,18 +776,31 @@
   const videoHandlers = {
     pause: () => pauseSpeaking(),
     play: () => resumeSpeaking(),
-    seeking: () => { stopSpeaking(true); S.lastSpoken = -1; },
+    seeking: () => {
+      S.isSeeking = true;
+      clearTimeout(S.seekTimer);
+      S.seekTimer = null;
+      stopSpeaking();
+      S.lastSpoken = -1;
+    },
     seeked: () => onSeeked(),
     ended: () => stopSpeaking(true),
     volumechange: () => {
       const v = S.video;
       if (!v || S.fading) return;
-      if (Math.abs(v.volume - S.setVol) <= 0.03) return;
-      // Người dùng tự kéo thanh âm lượng YouTube -> tôn trọng mức mới
-      if (settings.origMuted && v.volume > 0.05) {
-        settings.origMuted = false;
-        saveQuickSetting({ origMuted: false });
+      // Khi đang bật thuyết minh: khóa chặt âm lượng video gốc ở đúng mức duckLevel(),
+      // chặn tuyệt đối việc YouTube (Stable Volume / chuyển chất lượng / hết quảng cáo) tự đẩy lên 100%.
+      if (settings.enabled && S.active && !isAdShowing()) {
+        const target = duckLevel();
+        if (Math.abs(v.volume - target) > 0.01) {
+          S.fading = true;
+          S.setVol = target;
+          v.volume = target;
+          S.fading = false;
+        }
+        return;
       }
+      if (Math.abs(v.volume - S.setVol) <= 0.03) return;
       S.ducked = false;
       S.origVolume = v.volume;
     }
@@ -788,12 +849,25 @@
         try { renderOverlay(null); } catch (e) { /* ignore */ }
         return;
       }
+      // Giữ khóa âm lượng gốc ổn định mỗi nhịp tick để YouTube không tự reset
+      if (settings.enabled && !S.fading) {
+        const targetVol = duckLevel();
+        if (Math.abs(v.volume - targetVol) > 0.015) {
+          S.fading = true;
+          S.setVol = targetVol;
+          v.volume = targetVol;
+          S.fading = false;
+        }
+      }
       const t = v.currentTime;
       const { cur, next } = locate(t);
       const base = cur >= 0 ? cur : next;
 
       // Cập nhật phụ đề song ngữ nổi ngay theo mốc thời gian video
       try { renderOverlay(cur >= 0 ? S.cues[cur] : null); } catch (e) { /* ignore */ }
+
+      // Khi người dùng đang kéo rê thanh timeline -> không spam dịch/TTS ở các điểm lướt qua
+      if (S.isSeeking) return;
 
       if (S.needTranslate) scheduleTranslation(t, base);
       prefetchTts(base);
@@ -808,14 +882,19 @@
       if (cur >= 0 && cur > S.lastSpoken && !S.speaking) {
         const c = S.cues[cur];
         if (c.vi) {
+          const minRemain = S.lastSpoken < 0 ? 0.15 : 0.4;
           // Anti-backlog 2: video đã vượt cue.end quá 2s -> bỏ ngay (không đọc bù)
           if (t - c.end > BACKLOG_SKIP) {
             L(`Anti-backlog: bỏ câu #${cur} (video vượt ${(t - c.end).toFixed(1)}s)`);
             S.lastSpoken = cur;
-          } else if (t < c.end - 0.4) {
+          } else if (t < c.end - minRemain) {
             const skipped = S.lastSpoken >= 0 ? cur - S.lastSpoken - 1 : 0;
             if (skipped > 0) L(`Anti-backlog: ${skipped} câu bị bỏ qua để theo kịp video`);
             speakCue(cur, Math.max(0, t - c.start));
+          } else {
+            // Câu hiện tại sắp kết thúc hẳn -> chốt để câu kế tiếp vào tiếng ngay không bị khựng
+            S.lastSpoken = cur;
+            prefetchTts(cur + 1);
           }
         }
       }
@@ -825,35 +904,59 @@
   }
 
   /* ================================================================ */
-  /* Dịch cuốn chiếu                                                   */
+  /* Dịch cuốn chiếu + Lô dịch nhanh ưu tiên khi tua timeline         */
   /* ================================================================ */
+  function collectBatchItems(startIdx, maxCount) {
+    const cues = S.cues;
+    const items = [];
+    for (let i = Math.max(0, startIdx); i < cues.length && items.length < maxCount; i++) {
+      const c = cues[i];
+      if (!c.vi && !c.skip && !c.inFlight) {
+        const next = cues[i + 1];
+        const d = Math.round(((next ? next.start : c.end + 1) - c.start) * 10) / 10;
+        items.push({ i, t: c.text, d });
+      }
+    }
+    return items;
+  }
+
+  /** Lô ưu tiên 4 câu ngay vị trí vừa tua -> chạy song song không bị chặn bởi lô nền cũ */
+  function translateFastAt(base) {
+    if (!S.needTranslate || S.halted || S.fastTranslating || Date.now() < S.retryAt) return;
+    const cues = S.cues;
+    // Chỉ bắn lô nhanh nếu ngay tại base (hoặc câu sát kế tiếp) chưa có bản dịch
+    const c0 = cues[base];
+    const c1 = cues[base + 1];
+    if ((c0 && (c0.vi || c0.inFlight)) && (!c1 || c1.vi || c1.inFlight)) return;
+    const items = collectBatchItems(base, FAST_SEEK_BATCH);
+    if (!items.length) return;
+    translateBatch(items, { fast: true });
+  }
+
   function scheduleTranslation(t, base) {
     if (S.translating || S.halted || Date.now() < S.retryAt) return;
     const cues = S.cues;
     let first = -1;
     for (let i = Math.max(0, base); i < cues.length; i++) {
-      if (!cues[i].vi && !cues[i].skip) { first = i; break; }
+      if (!cues[i].vi && !cues[i].skip && !cues[i].inFlight) { first = i; break; }
     }
     if (first < 0) return;
     // Tải trước: còn <= 8 câu đã dịch phía trước (tức đã xem tới câu 7 của lô 15)
     // hoặc vùng đệm dịch trước chưa đủ 90 giây.
     const aheadCount = first - Math.max(0, base);
     if (!(cues[first].start <= t + LOOKAHEAD || aheadCount <= BATCH_SIZE - PREFETCH_AT)) return;
-    const items = [];
-    for (let i = first; i < cues.length && items.length < BATCH_SIZE; i++) {
-      if (!cues[i].vi && !cues[i].skip) {
-        const next = cues[i + 1];
-        const d = Math.round(((next ? next.start : cues[i].end + 1) - cues[i].start) * 10) / 10;
-        items.push({ i, t: cues[i].text, d });
-      }
-    }
-    translateBatch(items);
+    const items = collectBatchItems(first, BATCH_SIZE);
+    if (items.length) translateBatch(items, { fast: false });
   }
 
-  async function translateBatch(items) {
+  async function translateBatch(items, { fast = false } = {}) {
     const sess = S.session;
-    S.translating = true;
-    L(`Dịch: gửi lô ${items.length} câu (#${items[0].i}-#${items[items.length - 1].i}) tới RexAPF...`);
+    if (fast) S.fastTranslating = true;
+    else S.translating = true;
+    for (const it of items) {
+      if (S.cues[it.i]) S.cues[it.i].inFlight = true;
+    }
+    L(`Dịch${fast ? ' NHANH (tua)' : ''}: gửi lô ${items.length} câu (#${items[0].i}-#${items[items.length - 1].i})...`);
     try {
       const res = await sendBg({
         type: 'TRANSLATE_BATCH',
@@ -870,7 +973,7 @@
         S.failStreak = 0;
         S.errTrans = null;
         const map = res.translations || {};
-        L(`Dịch: thành công ${Object.keys(map).length}/${items.length} câu (đã lưu IndexedDB)`);
+        L(`Dịch${fast ? ' NHANH' : ''}: thành công ${Object.keys(map).length}/${items.length} câu`);
         for (const it of items) {
           const c = S.cues[it.i];
           if (!c) continue;
@@ -878,6 +981,7 @@
           if (typeof v === 'string' && v) c.vi = v;
           else if (++c.fail >= 2) c.skip = true;
         }
+        if (fast && items.length) prefetchTts(items[0].i);
         setTimeout(tick, 0); // đọc ngay khi có bản dịch, không chờ nhịp tick kế
         return;
       }
@@ -901,7 +1005,13 @@
       S.failStreak++;
       S.retryAt = Date.now() + 5000;
     } finally {
-      if (sess === S.session) S.translating = false;
+      for (const it of items) {
+        if (S.cues[it.i]) S.cues[it.i].inFlight = false;
+      }
+      if (sess === S.session) {
+        if (fast) S.fastTranslating = false;
+        else S.translating = false;
+      }
     }
   }
 
@@ -1005,27 +1115,38 @@
     S.tts.clear();
   }
 
-  /** Người dùng tua video: bỏ mọi âm thanh đang chờ ở vị trí cũ, đọc ngay từ vị trí mới */
+  /** Người dùng tua video: debounce 180ms khi kéo rê, sau đó dịch ưu tiên 4 câu & đọc ngay */
   function onSeeked() {
     try {
       stopSpeaking();
       S.lastSpoken = -1;
-      const v = getVideo();
-      if (v && S.cues.length) {
-        const { cur, next } = locate(v.currentTime);
-        const base = cur >= 0 ? cur : next;
-        let dropped = 0;
-        for (const [i, e] of S.tts) {
-          if (i < base || i > base + PREFETCH_AHEAD) {
-            S.tts.delete(i);
-            e.promise.then(revokeInfoUrl).catch(() => {});
-            dropped++;
+      S.isSeeking = true;
+      clearTimeout(S.seekTimer);
+      const sess = S.session;
+      S.seekTimer = setTimeout(() => {
+        if (sess !== S.session) return;
+        S.seekTimer = null;
+        S.isSeeking = false;
+        const v = getVideo();
+        if (v && S.cues.length) {
+          const { cur, next } = locate(v.currentTime);
+          const base = cur >= 0 ? cur : next;
+          let dropped = 0;
+          for (const [i, e] of S.tts) {
+            if (i < base || i > base + PREFETCH_AHEAD) {
+              S.tts.delete(i);
+              e.promise.then(revokeInfoUrl).catch(() => {});
+              dropped++;
+            }
           }
+          L(`Tua tới ${v.currentTime.toFixed(1)}s (câu #${base}): xóa ${dropped} âm thanh cũ, kích hoạt dịch nhanh 4 câu`);
+          translateFastAt(base);
+          prefetchTts(base);
         }
-        L(`Tua tới ${v.currentTime.toFixed(1)}s (câu #${base}): xóa ${dropped} âm thanh chờ, đọc lại từ vị trí mới`);
-      }
-      setTimeout(tick, 0);
+        tick();
+      }, SEEK_DEBOUNCE_MS);
     } catch (e) {
+      S.isSeeking = false;
       log('onSeeked lỗi', e);
     }
   }

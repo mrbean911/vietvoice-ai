@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ViệtVoice AI",
-  "version": "2.5.1",
+  "version": "2.8.0",
   "description": "Tự động lấy phụ đề YouTube, dịch sang tiếng Việt qua AI (RexAPF, DeepSeek, ChatGPT) và thuyết minh bằng VieNeu Local (GPU) hoặc Google TTS.",
   "permissions": ["storage", "activeTab", "scripting", "nativeMessaging"],
   "options_page": "options.html",

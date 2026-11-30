@@ -5,7 +5,7 @@
   const DEFAULTS = {
     enabled: true,
     voice: 'vieneu_local',
-    vieneuLocalUrl: 'http://127.0.0.1:8765',
+    vieneuLocalUrl: 'http://127.0.0.1:18765',
     vieneuLocalVoice: '',
     speechRate: 1.0,
     duckPercent: 15,
@@ -193,6 +193,11 @@
         action: 'status',
         url: state.vieneuLocalUrl
       }).catch(() => null);
+      if (nh && nh.ok && nh.running && nh.url && nh.url !== state.vieneuLocalUrl) {
+        state.vieneuLocalUrl = nh.url;
+        await patchSettings({ vieneuLocalUrl: nh.url });
+        return checkServer();
+      }
       if (nh && nh.code === 'NATIVE_ERR') {
         setServerUI('uninstalled', 'Chưa cài VieNeu Local trên máy');
         return 'uninstalled';
@@ -310,6 +315,9 @@
           setServerUI('offline', (r && r.message) || 'Không bật được server');
         }
         return;
+      }
+      if (r.url && r.url !== state.vieneuLocalUrl) {
+        await patchSettings({ vieneuLocalUrl: r.url });
       }
       let tries = 0;
       pollTimer = setInterval(async () => {
