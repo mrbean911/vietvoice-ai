@@ -6,14 +6,14 @@ Chạy **100% cục bộ** (Vanilla JS/HTML/CSS, không backend trung gian, khô
 
 ## Tính năng nổi bật
 
-- **Thuyết minh YouTube theo thời gian thực:** Tự động lấy phụ đề gốc, gom câu thông minh không ngắt ngang xương, dịch lô ưu tiên `4 câu` vào tiếng tức thì, tua timeline mượt, khóa âm lượng tiếng gốc 2 lớp và pill trạng thái nổi hỗ trợ Fullscreen.
+- **Thuyết minh YouTube theo thời gian thực (Tự động):** Tự động lấy phụ đề gốc (CC), gom câu thông minh không ngắt ngang xương, dịch lô ưu tiên `4 câu` vào tiếng tức thì, tua timeline mượt, khóa âm lượng tiếng gốc 2 lớp và pill trạng thái nổi hỗ trợ Fullscreen.
 - **Dịch & Thuyết minh toàn diện trên X (`x.com` / `twitter.com`):**
   - **Bài đăng / Bình luận / Thread:** Nút **✦ Dịch** và **🔊 Đọc** ngay dưới các bài tiếng nước ngoài.
-  - **Mọi Video trên X (kể cả không có CC):** Tự động thuyết minh bằng **Faster-Whisper (GPU)** + dịch AI + **VieNeu Local (48kHz)** (hỗ trợ video dài tới 2 tiếng), phụ đề nổi tự co giãn theo khung video.
+  - **Mọi Video trên X (không có CC — bấm `🎙 Thuyết minh` để chạy):** Nhận diện giọng nói bằng **Faster-Whisper (GPU)** + dịch AI + **VieNeu Local (48kHz)** (hỗ trợ video dài tới 2 tiếng), phụ đề nổi tự co giãn theo khung video.
 - **Đọc & Thuyết minh nội dung Trung Quốc:**
-  - **Xiaohongshu / RedNote (`xiaohongshu.com`, `rednote.com`):** Dịch bài viết & bình luận đa ngôn ngữ (giữ nguyên bộ Prompt tiếng Anh), đọc VieNeu và tự động thuyết minh video.
+  - **Xiaohongshu / RedNote (`xiaohongshu.com`, `rednote.com`):** Dịch bài viết & bình luận đa ngôn ngữ (giữ nguyên bộ Prompt tiếng Anh), đọc VieNeu và bấm **🎙 Thuyết minh** trên video để dịch & thuyết minh bằng Whisper GPU.
   - **Zhihu (`zhihu.com`):** Dịch bài viết & Hỏi & Đáp từng đoạn `<p>` giữ nguyên hình ảnh, code block, thuật ngữ kỹ thuật + đọc VieNeu.
-  - **Douyin (`douyin.com` — *Thử nghiệm Beta, chế độ thủ công*):** Gắn nút **🎙 Thuyết minh (Beta)** trên video để bật thử thủ công (không tự chạy nền khi lướt feed).
+  - **Douyin (`douyin.com` — *Thử nghiệm Beta*):** Gắn nút **🎙 Thuyết minh (Beta)** trên video để bật thử thủ công.
 - **Linh hoạt API dịch AI:** Hỗ trợ kết nối **RexAPF**, **DeepSeek**, **ChatGPT (OpenAI)** (hoặc bất kỳ endpoint tương thích OpenAI nào), lưu riêng API Key cho từng nhà cung cấp.
 - **2 chế độ giọng đọc miễn phí & Tự thích nghi phần cứng:**
   - **VieNeu Local (GPU 48kHz):** 25 giọng tiếng Việt siêu tự nhiên chạy ngay trên máy, miễn phí không giới hạn ký tự. Hỗ trợ **bật/tắt triệt để 1-click ngay trên popup** (0 MB RAM/VRAM khi tắt), **tự chọn cổng rảnh (Auto-Port)**, **tự tối ưu cấu hình theo dung lượng VRAM/CPU** và **bộ cài tự động 1-click** cho máy Windows mới.
@@ -31,6 +31,11 @@ Chạy **100% cục bộ** (Vanilla JS/HTML/CSS, không backend trung gian, khô
 5. Mở **YouTube** hoặc **X (`x.com`)** và trải nghiệm!
 
 ## Lịch sử cập nhật (Changelog)
+
+### v3.7.1
+- **Chế độ thuyết minh thông minh theo từng nền tảng (tránh treo/nghẽn GPU khi lướt feed):**
+  - **YouTube (có phụ đề CC sẵn):** Giữ nguyên chế độ **tự động thuyết minh** ngay khi mở video.
+  - **X (Twitter), Xiaohongshu / RedNote & Douyin (video không có phụ đề sẵn, dùng Whisper GPU):** Chuyển đồng bộ sang chế độ **bấm nút `🎙 Thuyết minh` mới chạy**, giúp lướt bảng tin mượt mà, không bị chạy ngầm hay treo Whisper.
 
 ### v3.7.0
 - **Mở rộng nền tảng Trung Quốc (Zhihu, RedNote / Xiaohongshu, Douyin Beta):**

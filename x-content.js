@@ -544,10 +544,8 @@
       e.preventDefault();
       e.stopPropagation();
       if (activeDub && activeDub.video === videoEl) {
-        videoEl.dataset.vvUserStopped = '1';
         stopActiveVideoDub();
       } else {
-        delete videoEl.dataset.vvUserStopped;
         startVideoDub(videoEl, btn, subEl);
       }
     });
@@ -556,32 +554,6 @@
     wrap.appendChild(subEl);
     videoEl.__vvDubBtn = btn;
     videoEl.__vvSubEl = subEl;
-    maybeAutoStartVideo(videoEl);
-  }
-
-  let autoStartTimer = null;
-  function isVisibleVideo(v) {
-    if (!v || !v.isConnected) return false;
-    const r = v.getBoundingClientRect();
-    return r.width >= 240 && r.height >= 140 && r.bottom > 60 && r.top < window.innerHeight - 60;
-  }
-
-  function maybeAutoStartVideo(videoEl) {
-    if (!settings.enabled || !videoEl || videoEl.dataset.vvUserStopped === '1') return;
-    if (activeDub && activeDub.video === videoEl) return;
-    if (videoEl.paused || videoEl.ended || !isVisibleVideo(videoEl)) return;
-    // Trên bảng tin X, video cuộn ngang thường tự phát ở chế độ muted -> chỉ tự bật khi có tiếng hoặc đang ở trang chi tiết /status/
-    if (videoEl.muted && !/\/status\/\d+/i.test(location.pathname)) return;
-    clearTimeout(autoStartTimer);
-    autoStartTimer = setTimeout(() => {
-      if (!settings.enabled || !videoEl.isConnected || videoEl.paused || videoEl.ended) return;
-      if (videoEl.dataset.vvUserStopped === '1') return;
-      if (activeDub && activeDub.video === videoEl) return;
-      if (!isVisibleVideo(videoEl)) return;
-      if (videoEl.__vvDubBtn && videoEl.__vvSubEl) {
-        startVideoDub(videoEl, videoEl.__vvDubBtn, videoEl.__vvSubEl);
-      }
-    }, 650);
   }
 
   function scanPage() {
@@ -641,16 +613,7 @@
   const obs = new MutationObserver(scheduleScan);
   obs.observe(document.documentElement, { childList: true, subtree: true });
   document.addEventListener('play', (e) => {
-    if (e.target && e.target.tagName === 'VIDEO') {
-      decorateVideo(e.target);
-      maybeAutoStartVideo(e.target);
-    }
-  }, true);
-  document.addEventListener('volumechange', (e) => {
-    if (e.target && e.target.tagName === 'VIDEO' && !e.target.muted) {
-      decorateVideo(e.target);
-      maybeAutoStartVideo(e.target);
-    }
+    if (e.target && e.target.tagName === 'VIDEO') decorateVideo(e.target);
   }, true);
   document.addEventListener('loadedmetadata', (e) => {
     if (e.target && e.target.tagName === 'VIDEO') decorateVideo(e.target);

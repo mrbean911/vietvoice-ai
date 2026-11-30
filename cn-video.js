@@ -14,6 +14,7 @@
 
   const PLATFORM_NAME = IS_DOUYIN ? 'Douyin' : 'RedNote / XHS';
   const REFERER = IS_DOUYIN ? 'https://www.douyin.com/' : 'https://www.xiaohongshu.com/';
+  const DEFAULT_BTN_LABEL = IS_DOUYIN ? '🎙 Thuyết minh (Beta)' : '🎙 Thuyết minh';
 
   const DEFAULTS = {
     enabled: true,
@@ -200,7 +201,7 @@
     if (d.subEl) d.subEl.hidden = true;
     if (d.btn) {
       d.btn.classList.remove('active', 'loading');
-      d.btn.textContent = IS_DOUYIN ? '🎙 Thuyết minh (Beta)' : '🎙 Thuyết minh';
+      d.btn.textContent = DEFAULT_BTN_LABEL;
     }
   }
 
@@ -231,7 +232,7 @@
     }
     if (!mediaUrl) {
       btn.textContent = '⚠ Hãy bấm Play video trước';
-      setTimeout(() => { btn.textContent = '🎙 Thuyết minh'; }, 2500);
+      setTimeout(() => { btn.textContent = DEFAULT_BTN_LABEL; }, 2500);
       return;
     }
     if (IS_DOUYIN) {
@@ -432,7 +433,7 @@
       if (activeDub === dub) {
         stopActiveDub();
         btn.textContent = '⚠ ' + String((err && err.message) || err).slice(0, 42);
-        setTimeout(() => { btn.textContent = '🎙 Thuyết minh'; }, 4000);
+        setTimeout(() => { btn.textContent = DEFAULT_BTN_LABEL; }, 4000);
       }
     }
   }
@@ -453,10 +454,10 @@
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'vv-cnv-btn';
-    btn.textContent = IS_DOUYIN ? '🎙 Thuyết minh (Beta)' : '🎙 Thuyết minh';
+    btn.textContent = DEFAULT_BTN_LABEL;
     btn.title = IS_DOUYIN
       ? 'ViệtVoice AI (Douyin Beta - Thủ công): Bấm để thử nhận diện & thuyết minh video này'
-      : `ViệtVoice AI (${PLATFORM_NAME}): Nhận diện tiếng Trung (Whisper GPU) & thuyết minh tiếng Việt`;
+      : `ViệtVoice AI (${PLATFORM_NAME}): Bấm để nhận diện tiếng Trung (Whisper GPU) & thuyết minh tiếng Việt`;
 
     const subEl = document.createElement('div');
     subEl.className = 'vv-cnv-sub';
@@ -466,10 +467,8 @@
       e.preventDefault();
       e.stopPropagation();
       if (activeDub && activeDub.video === videoEl) {
-        videoEl.dataset.vvUserStopped = '1';
         stopActiveDub();
       } else {
-        delete videoEl.dataset.vvUserStopped;
         startDub(videoEl, btn, subEl);
       }
     });
@@ -478,36 +477,14 @@
     wrap.appendChild(subEl);
     videoEl.__vvDubBtn = btn;
     videoEl.__vvSubEl = subEl;
-    maybeAutoStartVideo(videoEl);
   }
 
-  let autoStartTimer = null;
   function isVisibleVideo(v) {
     if (!v || !v.isConnected) return false;
     const r = v.getBoundingClientRect();
     // Yêu cầu khung video thực sự lớn (tránh ô preview nhỏ trên lưới) và phần lớn nằm trong viewport
     const visH = Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0);
     return r.width >= 280 && r.height >= 200 && visH >= Math.min(r.height * 0.5, 160);
-  }
-
-  function maybeAutoStartVideo(videoEl) {
-    // Douyin chỉ chạy ở chế độ thủ công (Beta) để tránh nền tảng bóp băng thông khi lướt feed
-    if (IS_DOUYIN) return;
-    if (!settings.enabled || !videoEl || videoEl.dataset.vvUserStopped === '1') return;
-    if (activeDub && activeDub.video === videoEl) return;
-    if (videoEl.paused || videoEl.ended || !isVisibleVideo(videoEl)) return;
-    // Không tự bật thuyết minh cho video preview đang tắt tiếng (muted) trên màn hình lưới Douyin/RedNote
-    if (videoEl.muted) return;
-    clearTimeout(autoStartTimer);
-    autoStartTimer = setTimeout(() => {
-      if (!settings.enabled || !videoEl.isConnected || videoEl.paused || videoEl.ended || videoEl.muted) return;
-      if (videoEl.dataset.vvUserStopped === '1') return;
-      if (activeDub && activeDub.video === videoEl) return;
-      if (!isVisibleVideo(videoEl)) return;
-      if (videoEl.__vvDubBtn && videoEl.__vvSubEl) {
-        startDub(videoEl, videoEl.__vvDubBtn, videoEl.__vvSubEl);
-      }
-    }, 650);
   }
 
   function scan() {
@@ -550,7 +527,7 @@
     });
   }
 
-  // Dùng Throttle + bắt sự kiện play/loadedmetadata (capture phase) để nút 🎙 Thuyết minh hiện ngay và tự bật thuyết minh
+  // Dùng Throttle + bắt sự kiện play/loadedmetadata (capture phase) để nút 🎙 Thuyết minh hiện ngay (chỉ thuyết minh khi người dùng bấm)
   let scanScheduled = false;
   const scheduleScan = () => {
     if (scanScheduled) return;
@@ -563,16 +540,7 @@
   const obs = new MutationObserver(scheduleScan);
   obs.observe(document.documentElement, { childList: true, subtree: true });
   document.addEventListener('play', (e) => {
-    if (e.target && e.target.tagName === 'VIDEO') {
-      decorateVideo(e.target);
-      maybeAutoStartVideo(e.target);
-    }
-  }, true);
-  document.addEventListener('volumechange', (e) => {
-    if (e.target && e.target.tagName === 'VIDEO' && !e.target.muted) {
-      decorateVideo(e.target);
-      maybeAutoStartVideo(e.target);
-    }
+    if (e.target && e.target.tagName === 'VIDEO') decorateVideo(e.target);
   }, true);
   document.addEventListener('loadedmetadata', (e) => {
     if (e.target && e.target.tagName === 'VIDEO') decorateVideo(e.target);
