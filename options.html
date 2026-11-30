@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Cài đặt — ViệtVoice AI</title>
+  <style>
+    :root {
+      --red: #e53935;
+      --red-dark: #c62828;
+      --red-soft: #fff5f5;
+      --red-border: #f5b7b1;
+      --green: #16a34a;
+      --bg: #ffffff;
+      --sidebar: #fafafa;
+      --surface: #f7f8fa;
+      --border: #eaecf0;
+      --text: #111827;
+      --muted: #6b7280;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      min-height: 100vh;
+    }
+
+    /* Sidebar */
+    aside {
+      background: var(--sidebar);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 20px 14px 16px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 8px 22px;
+    }
+    .logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #ef4444, #d32f2f);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 2px 8px rgba(229, 57, 53, .26);
+      flex-shrink: 0;
+    }
+    .brand h1 { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.2; }
+    .brand h1 span { color: var(--red); }
+    .brand small { display: block; font-size: 11.5px; color: var(--muted); }
+
+    nav { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border: none;
+      background: transparent;
+      border-radius: 10px;
+      color: #374151;
+      font: 600 13.5px/1.2 inherit;
+      cursor: pointer;
+      text-align: left;
+      transition: background .15s, color .15s;
+    }
+    .nav-item:hover { background: #f1f3f5; color: var(--text); }
+    .nav-item.active {
+      background: #fff;
+      color: var(--red);
+      box-shadow: 0 1px 3px rgba(16, 24, 40, .08);
+    }
+    .nav-ic { width: 18px; text-align: center; font-size: 15px; }
+
+    .ver-foot {
+      padding: 12px 10px 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* Main Column */
+    .main-col {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+    .content {
+      flex: 1;
+      max-width: 820px;
+      width: 100%;
+      padding: 32px 40px 96px;
+    }
+
+    .page[hidden] { display: none !important; }
+    .page-title {
+      margin: 0 0 4px;
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: -.3px;
+    }
+    .page-sub {
+      margin: 0 0 22px;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    /* Cards */
+    .card {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: #fff;
+      padding: 20px;
+      margin-bottom: 18px;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .card-title {
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 700;
+    }
+    .card-title span {
+      font-weight: 500;
+      color: var(--muted);
+      font-size: 13px;
+      margin-left: 6px;
+    }
+
+    /* Radio Choice Cards */
+    .choice-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .choice-grid.cols-3 {
+      grid-template-columns: repeat(3, 1fr);
+    }
+    .choice-card {
+      position: relative;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      background: #fff;
+      cursor: pointer;
+      transition: all .16s ease;
+    }
+    .choice-card:hover { border-color: #d0d5dd; }
+    .choice-card.active {
+      border-color: var(--red);
+      background: var(--red-soft);
+    }
+    .choice-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: #f2f4f7;
+      color: #4b5563;
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+    .choice-card.active .choice-icon {
+      background: var(--red);
+      color: #fff;
+    }
+    .choice-body b { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+    .choice-body p { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+    .badge {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #f3effe;
+      color: #6b4ce6;
+    }
+    .radio-dot {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 2px solid #cbd5e1;
+      background: #fff;
+    }
+    .choice-card.active .radio-dot {
+      border-color: var(--red);
+      box-shadow: inset 0 0 0 4px var(--red);
+    }
+
+    /* Form Controls */
+    .field { margin-bottom: 14px; }
+    .field:last-child { margin-bottom: 0; }
+    .field label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #374151;
+      margin-bottom: 6px;
+    }
+    .two-col {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 14px;
+    }
+    .input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 4px 10px;
+      background: #fff;
+      transition: border-color .15s, box-shadow .15s;
+    }
+    .input-wrap:focus-within {
+      border-color: var(--red);
+      box-shadow: 0 0 0 3px rgba(229, 57, 53, .12);
+    }
+    .input-wrap input, .input-wrap select {
+      border: none;
+      outline: none;
+      background: transparent;
+      flex: 1;
+      min-width: 0;
+      padding: 6px 2px;
+      font: inherit;
+      color: var(--text);
+    }
+    .input-ic { color: #9ca3af; font-size: 14px; }
+    .mini-btn {
+      border: 1px solid var(--border);
+      background: #f9fafb;
+      color: #374151;
+      border-radius: 8px;
+      padding: 5px 10px;
+      font: 600 12px/1 inherit;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .mini-btn:hover:not(:disabled) { border-color: #d0d5dd; background: #f3f4f6; }
+    .mini-btn:disabled { opacity: .6; cursor: wait; }
+    .mini-btn.green { background: var(--green); border-color: var(--green); color: #fff; }
+    .mini-btn.green:hover:not(:disabled) { background: #15803d; }
+    .mini-btn.red { background: var(--red-soft); border-color: #fecaca; color: var(--red-dark); }
+    .mini-btn.red:hover:not(:disabled) { background: #fee2e2; }
+    .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+    .hint.ok { color: var(--green); font-weight: 600; }
+    .hint.err { color: var(--red-dark); font-weight: 600; }
+
+    /* Stat Boxes */
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .stat-box {
+      background: var(--surface);
+      border-radius: 10px;
+      padding: 11px 13px;
+    }
+    .stat-box small { display: block; font-size: 11.5px; color: var(--muted); }
+    .stat-box strong { display: block; font-size: 15px; margin-top: 2px; }
+
+    /* Voice Filter & Grid */
+    .filter-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .pill {
+      border: 1px solid var(--border);
+      background: #f9fafb;
+      color: #4b5563;
+      border-radius: 999px;
+      padding: 4px 12px;
+      font: 600 12px/1.2 inherit;
+      cursor: pointer;
+      transition: all .15s;
+    }
+    .pill:hover { border-color: #d0d5dd; }
+    .pill.active {
+      background: var(--red);
+      border-color: var(--red);
+      color: #fff;
+    }
+    .search-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .search-row .input-wrap { flex: 1; }
+
+    .voice-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      max-height: 360px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .v-card {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      background: #fff;
+      cursor: pointer;
+      transition: border-color .15s, background .15s;
+      min-width: 0;
+    }
+    .v-card:hover { border-color: #d0d5dd; }
+    .v-card.active {
+      border-color: var(--red);
+      background: var(--red-soft);
+    }
+    .v-avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      color: #fff;
+      font-weight: 700;
+      font-size: 11.5px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .v-meta { flex: 1; min-width: 0; }
+    .v-meta b {
+      display: block;
+      font-size: 12.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .v-meta small {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .v-play {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: #4b5563;
+      display: grid;
+      place-items: center;
+      font-size: 10px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .v-card.active .v-play {
+      background: var(--red);
+      border-color: var(--red);
+      color: #fff;
+    }
+    .v-play:hover { transform: scale(1.06); }
+    .empty-grid {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 26px 12px;
+      color: var(--muted);
+      font-size: 13px;
+      background: var(--surface);
+      border-radius: 10px;
+    }
+
+    /* Sliders & Toggles */
+    .slider-row { margin-bottom: 16px; }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    .slider-head b { color: var(--red); }
+    input[type=range] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: #e5e7eb;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #fff;
+      border: 2.5px solid var(--red);
+      box-shadow: 0 1px 3px rgba(0,0,0,.2);
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 0;
+      border-top: 1px solid #f2f4f7;
+    }
+    .toggle-row b { display: block; font-size: 13.5px; }
+    .toggle-row small { color: var(--muted); font-size: 12px; }
+    .switch { position: relative; width: 44px; height: 24px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .switch .track {
+      position: absolute; inset: 0; background: #d1d5db; border-radius: 999px; cursor: pointer; transition: .2s;
+    }
+    .switch .track::before {
+      content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px;
+      background: #fff; border-radius: 50%; box-shadow: 0 1px 3px rgba(0,0,0,.22); transition: .2s;
+    }
+    .switch input:checked + .track { background: var(--red); }
+    .switch input:checked + .track::before { transform: translateX(20px); }
+
+    /* About Table */
+    .about-head { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+    .about-head .logo { width: 42px; height: 42px; }
+    .info-table { width: 100%; border-collapse: collapse; margin-top: 14px; }
+    .info-table td { padding: 8px 0; font-size: 13px; border-top: 1px solid #f2f4f7; }
+    .info-table td:first-child { width: 140px; color: var(--muted); }
+
+    /* Sticky Bottom Bar */
+    .bottom-bar {
+      position: sticky;
+      bottom: 0;
+      background: rgba(255, 255, 255, .96);
+      backdrop-filter: blur(8px);
+      border-top: 1px solid var(--border);
+      padding: 14px 40px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .save-note { font-size: 13px; color: var(--muted); }
+    .save-note.ok { color: var(--green); font-weight: 600; }
+    .save-note.err { color: var(--red-dark); font-weight: 600; }
+    .bar-actions { display: flex; gap: 10px; }
+    .btn-ghost {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: #374151;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font: 600 13px/1 inherit;
+      cursor: pointer;
+    }
+    .btn-ghost:hover:not(:disabled) { background: #f9fafb; border-color: #d0d5dd; }
+    .btn-primary {
+      border: none;
+      background: var(--red);
+      color: #fff;
+      border-radius: 10px;
+      padding: 10px 20px;
+      font: 600 13px/1 inherit;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(229, 57, 53, .28);
+    }
+    .btn-primary:hover { background: var(--red-dark); }
+
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside>
+      <div class="brand">
+        <div class="logo">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+            <path d="M12 2L14.6 9.4L22 12L14.6 14.6L12 22L9.4 14.6L2 12L9.4 9.4L12 2Z" fill="currentColor"/>
+          </svg>
+        </div>
+        <div>
+          <h1>ViệtVoice <span>AI</span></h1>
+          <small>Cài đặt</small>
+        </div>
+      </div>
+
+      <nav>
+        <button type="button" class="nav-item active" data-tab="ai"><span class="nav-ic">🌐</span>Dịch &amp; AI</button>
+        <button type="button" class="nav-item" data-tab="voice"><span class="nav-ic">🎙</span>Giọng đọc</button>
+        <button type="button" class="nav-item" data-tab="advanced"><span class="nav-ic">🎛</span>Nâng cao</button>
+        <button type="button" class="nav-item" data-tab="about"><span class="nav-ic">ⓘ</span>Giới thiệu</button>
+      </nav>
+
+      <div class="ver-foot">Phiên bản 2.5.1</div>
+    </aside>
+
+    <div class="main-col">
+      <div class="content">
+        <!-- TAB 1: DỊCH & AI -->
+        <section class="page" id="tab-ai">
+          <h2 class="page-title">Dịch &amp; AI</h2>
+          <p class="page-sub">Chọn nhà cung cấp AI (RexAPF, DeepSeek hoặc ChatGPT) để dịch phụ đề YouTube sang tiếng Việt tự nhiên.</p>
+
+          <div class="choice-grid cols-3">
+            <div class="choice-card" id="provRexapf" data-provider="rexapf">
+              <div class="choice-icon">⚡</div>
+              <div class="choice-body">
+                <b>RexAPF</b>
+                <p>Nhiều model AI qua 1 API key.</p>
+              </div>
+              <div class="radio-dot"></div>
+            </div>
+
+            <div class="choice-card" id="provDeepseek" data-provider="deepseek">
+              <div class="choice-icon">🐋</div>
+              <div class="choice-body">
+                <b>DeepSeek</b>
+                <p>Chính chủ DeepSeek, giá rẻ, dịch mượt.</p>
+              </div>
+              <div class="radio-dot"></div>
+            </div>
+
+            <div class="choice-card" id="provOpenai" data-provider="openai">
+              <div class="choice-icon">🤖</div>
+              <div class="choice-body">
+                <b>ChatGPT</b>
+                <p>Chính chủ OpenAI (GPT-4o / 4.1).</p>
+              </div>
+              <div class="radio-dot"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3 class="card-title" id="apiCardTitle">Kết nối API</h3>
+              <a id="apiKeyLink" href="https://rexapf.com" target="_blank" rel="noopener" style="font-size:12.5px;font-weight:600;color:var(--red);text-decoration:none">Lấy API key ↗</a>
+            </div>
+
+            <div class="field">
+              <label for="baseUrl">Base URL</label>
+              <div class="input-wrap">
+                <span class="input-ic">🌐</span>
+                <input type="text" id="baseUrl" placeholder="https://rexapf.com/v1" spellcheck="false">
+              </div>
+              <div class="hint" id="baseUrlHint">Tự động điền sẵn theo nhà cung cấp, bạn vẫn có thể tùy chỉnh.</div>
+            </div>
+
+            <div class="two-col">
+              <div class="field">
+                <label for="apiKey">API key</label>
+                <div class="input-wrap">
+                  <span class="input-ic">🔑</span>
+                  <input type="password" id="apiKey" placeholder="sk-..." autocomplete="off" spellcheck="false">
+                  <button type="button" class="mini-btn" id="toggleKey">Hiện</button>
+                </div>
+                <div class="hint">Key được lưu riêng cho từng nhà cung cấp trên máy này.</div>
+              </div>
+
+              <div class="field">
+                <label for="modelSelect">Model</label>
+                <div class="input-wrap">
+                  <span class="input-ic">✦</span>
+                  <select id="modelSelect">
+                    <option value="deepseek-v4.1-flash">deepseek-v4.1-flash</option>
+                    <option value="gpt-6-luna">gpt-6-luna</option>
+                    <option value="claude-haiku-5-5">claude-haiku-5-5</option>
+                    <option value="glm-5.3-flash">glm-5.3-flash</option>
+                    <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+                  </select>
+                  <button type="button" class="mini-btn" id="refreshModels" title="Tải danh sách model">↻</button>
+                </div>
+                <div class="hint" id="modelStatus"></div>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" class="btn-ghost" id="testApi">🔌 Kiểm tra kết nối API</button>
+          <div class="hint" id="apiTestMsg" style="margin-top:8px"></div>
+        </section>
+
+        <!-- TAB 2: GIỌNG ĐỌC -->
+        <section class="page" id="tab-voice" hidden>
+          <h2 class="page-title">Giọng đọc</h2>
+          <p class="page-sub">Chọn nguồn giọng thuyết minh. Khi VieNeu Local tắt, hệ thống tự chuyển sang Google TTS.</p>
+
+          <div class="choice-grid">
+            <div class="choice-card" id="cardLocal" data-voice="vieneu_local">
+              <div class="choice-icon">🎙</div>
+              <div class="choice-body">
+                <b>VieNeu Local <span class="badge">GPU</span></b>
+                <p>25 giọng Việt tự nhiên 48kHz chạy ngay trên card đồ họa, miễn phí 100%.</p>
+              </div>
+              <div class="radio-dot"></div>
+            </div>
+
+            <div class="choice-card" id="cardGoogle" data-voice="google_tts">
+              <div class="choice-icon">🌐</div>
+              <div class="choice-body">
+                <b>Google TTS</b>
+                <p>Giọng tiếng Việt miễn phí trực tuyến, không cần bật server trên máy.</p>
+              </div>
+              <div class="radio-dot"></div>
+            </div>
+          </div>
+
+          <div class="card" id="localServerCard">
+            <div class="card-head">
+              <h3 class="card-title">Kết nối VieNeu Local Server</h3>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="button" class="mini-btn green" id="btnStartSrv">▶ Bật Server</button>
+                <button type="button" class="mini-btn red" id="btnStopSrv" hidden>⏹ Tắt Server (0 MB GPU)</button>
+                <button type="button" class="mini-btn" id="btnDownloadSetup" title="Tải file cài đặt tự động cho máy Windows mới">⬇ Bộ cài tự động</button>
+                <button type="button" class="mini-btn" id="btnCheckSrv">↻ Kiểm tra</button>
+              </div>
+            </div>
+
+            <div id="setupBanner" hidden style="background:#fff5f5;border:1px solid #fecaca;border-radius:10px;padding:12px 14px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:12px">
+              <div style="font-size:12.5px;color:#7f1d1d">
+                <b>Máy này chưa cài VieNeu Local Server.</b><br>
+                Bấm tải file <code>CaiDat-VieNeu-Local.bat</code> (đã gắn sẵn ID extension của máy này), click đúp chạy 1 lần để tự cài Python/GPU/VieNeu và kết nối tự động.
+              </div>
+              <button type="button" class="btn-primary" id="btnInstallNow" style="white-space:nowrap;padding:8px 14px">⬇ Tải &amp; Cài ngay</button>
+            </div>
+
+            <div class="field">
+              <label for="vieneuLocalUrl">Địa chỉ Local Server</label>
+              <div class="input-wrap">
+                <span class="input-ic">🖥</span>
+                <input type="text" id="vieneuLocalUrl" placeholder="http://127.0.0.1:8765" spellcheck="false">
+              </div>
+              <div class="hint" id="srvStatusHint">Bấm "▶ Bật Server" để khởi động ngầm trên RTX 3060.</div>
+            </div>
+
+            <div class="stat-grid">
+              <div class="stat-box">
+                <small>Trạng thái</small>
+                <strong id="statState">Đã tắt</strong>
+              </div>
+              <div class="stat-box">
+                <small>Phần cứng</small>
+                <strong id="statGpu">—</strong>
+              </div>
+              <div class="stat-box">
+                <small>Số giọng sẵn có</small>
+                <strong id="statCount">—</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" id="voiceGridCard">
+            <div class="card-head">
+              <h3 class="card-title">Giọng mặc định <span id="voiceCountLabel">0 giọng</span></h3>
+              <div class="filter-pills" id="filterPills">
+                <button type="button" class="pill active" data-filter="all">Tất cả</button>
+                <button type="button" class="pill" data-filter="bắc">Bắc</button>
+                <button type="button" class="pill" data-filter="trung">Trung</button>
+                <button type="button" class="pill" data-filter="nam_mien">Nam</button>
+                <button type="button" class="pill" data-filter="nữ">Nữ</button>
+                <button type="button" class="pill" data-filter="nam_gioi">Nam giới</button>
+              </div>
+            </div>
+
+            <div class="search-row">
+              <div class="input-wrap">
+                <span class="input-ic">🔍</span>
+                <input type="text" id="voiceSearch" placeholder="Tìm theo tên, phong cách…" spellcheck="false">
+              </div>
+              <button type="button" class="mini-btn" id="btnReloadVoices">↻ Tải lại</button>
+            </div>
+
+            <div class="voice-grid" id="voiceGrid">
+              <div class="empty-grid">Bấm "▶ Bật Server" ở trên để tải danh sách 25 giọng VieNeu Local.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: NÂNG CAO -->
+        <section class="page" id="tab-advanced" hidden>
+          <h2 class="page-title">Nâng cao</h2>
+          <p class="page-sub">Tinh chỉnh âm thanh thuyết minh, hiển thị phụ đề và quản lý bộ nhớ đệm bản dịch cục bộ.</p>
+
+          <div class="card">
+            <div class="card-head">
+              <h3 class="card-title">Âm thanh &amp; Phụ đề</h3>
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head"><span>Tốc độ đọc mặc định</span><b id="advRateVal">1.00×</b></div>
+              <input type="range" id="advRate" min="0.8" max="1.5" step="0.05" value="1">
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head"><span>Tiếng gốc khi thuyết minh</span><b id="advDuckVal">15%</b></div>
+              <input type="range" id="advDuck" min="0" max="100" step="1" value="15">
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head"><span>Âm lượng giọng thuyết minh</span><b id="advDubVal">100%</b></div>
+              <input type="range" id="advDub" min="0" max="100" step="1" value="100">
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head"><span>Cỡ chữ phụ đề nổi</span><b id="advSizeVal">26px</b></div>
+              <input type="range" id="advSize" min="16" max="42" step="1" value="26">
+            </div>
+
+            <div class="toggle-row">
+              <div>
+                <b>Hiện phụ đề dịch trên video</b>
+                <small>Hiển thị hộp phụ đề nổi có thể kéo thả (hỗ trợ cả chế độ toàn màn hình)</small>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="advShowOverlay">
+                <span class="track"></span>
+              </label>
+            </div>
+
+            <div class="toggle-row">
+              <div>
+                <b>Hiển thị song ngữ (Việt + Gốc)</b>
+                <small>Mặc định chỉ hiện phụ đề tiếng Việt cho thoáng màn hình</small>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="advBilingual">
+                <span class="track"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3 class="card-title">Tự động dọn kịch bản dịch</h3>
+              <button type="button" class="mini-btn red" id="btnClearCache">🗑 Xóa ngay</button>
+            </div>
+            <div class="field">
+              <label for="cachePolicy">Chế độ lưu kịch bản đã dịch</label>
+              <div class="input-wrap">
+                <span class="input-ic">🧹</span>
+                <select id="cachePolicy">
+                  <option value="session">★ Khuyên dùng — Chỉ giữ video đang xem (tự xóa khi đổi video / đóng trình duyệt)</option>
+                  <option value="off">Không lưu lên ổ cứng — Đóng tab là hết sạch 100%</option>
+                  <option value="1d">Tự xóa sau 24 giờ (tối đa 20 video)</option>
+                  <option value="7d">Tự xóa sau 7 ngày (tối đa 50 video)</option>
+                </select>
+              </div>
+              <div class="hint" id="cacheInfo">Đang kiểm tra bộ nhớ đệm…</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: GIỚI THIỆU -->
+        <section class="page" id="tab-about" hidden>
+          <h2 class="page-title">Giới thiệu</h2>
+          <p class="page-sub">Thông tin tiện ích ViệtVoice AI.</p>
+
+          <div class="card">
+            <div class="about-head">
+              <div class="logo">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                  <path d="M12 2L14.6 9.4L22 12L14.6 14.6L12 22L9.4 14.6L2 12L9.4 9.4L12 2Z" fill="currentColor"/>
+                </svg>
+              </div>
+              <div>
+                <h3 style="margin:0;font-size:16px">ViệtVoice <span style="color:var(--red)">AI</span></h3>
+                <div style="font-size:12.5px;color:var(--muted)">Phiên bản 2.5.1</div>
+              </div>
+            </div>
+            <p style="margin:0;font-size:13.5px;color:#374151">
+              Thuyết minh video YouTube sang tiếng Việt theo thời gian thực: tự động trích xuất phụ đề, dịch thông minh bằng AI kèm nhận diện chủ đề, và đọc bằng <strong>VieNeu Local (GPU 48kHz)</strong> hoặc <strong>Google TTS</strong>, tự động giữ tiếng gốc êm mượt.
+            </p>
+
+            <table class="info-table">
+              <tr>
+                <td>Tác giả</td>
+                <td><strong>Mr Bean</strong></td>
+              </tr>
+              <tr>
+                <td>Liên hệ Telegram</td>
+                <td><a href="https://t.me/toninguyen09" target="_blank" rel="noopener" style="color:var(--red);font-weight:600;text-decoration:none">@toninguyen09 ↗</a></td>
+              </tr>
+              <tr>
+                <td>Phát hành</td>
+                <td>Hoàn toàn miễn phí · Vibe coding cùng <strong>Gemini 4 Neon</strong></td>
+              </tr>
+              <tr>
+                <td>Điều khiển nhanh</td>
+                <td>Bật/tắt nhanh trong popup hoặc trực tiếp cạnh nút CC trên trình phát YouTube</td>
+              </tr>
+              <tr>
+                <td>Dữ liệu</td>
+                <td>100% cục bộ — API key lưu trong <code>chrome.storage.local</code>, kịch bản tự dọn theo cài đặt</td>
+              </tr>
+              <tr>
+                <td>VieNeu Local</td>
+                <td>Chạy trực tiếp trên GPU của máy, bật/tắt triệt để qua Native Messaging (0 MB GPU khi tắt)</td>
+              </tr>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <div class="bottom-bar">
+        <div class="save-note" id="saveNote">Thay đổi chỉ áp dụng sau khi bấm Lưu</div>
+        <div class="bar-actions">
+          <button type="button" class="btn-ghost" id="btnTestSample">▶ Nghe thử câu mẫu</button>
+          <button type="button" class="btn-primary" id="btnSave">✓ Lưu thay đổi</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="db.js"></script>
+  <script src="installer-template.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

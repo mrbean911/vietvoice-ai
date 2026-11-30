@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>ViệtVoice AI</title>
+  <style>
+    :root {
+      --red: #e53935;
+      --red-dark: #c62828;
+      --red-soft: #fff1f0;
+      --purple-soft: #f3effe;
+      --purple: #6b4ce6;
+      --green: #16a34a;
+      --green-soft: #ecfdf3;
+      --bg: #ffffff;
+      --card: #f7f8fa;
+      --border: #eaecf0;
+      --text: #111827;
+      --muted: #6b7280;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      width: 356px;
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Header */
+    .head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px 12px;
+      border-bottom: 1px solid #f2f4f7;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #ef4444, #d32f2f);
+      display: grid;
+      place-items: center;
+      color: #fff;
+      box-shadow: 0 2px 8px rgba(229, 57, 53, .28);
+      flex-shrink: 0;
+    }
+    .brand-text h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -.2px;
+      line-height: 1.2;
+    }
+    .brand-text h1 span { color: var(--red); }
+    .brand-text small {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 1px;
+    }
+
+    /* Toggle Switch */
+    .switch {
+      position: relative;
+      width: 44px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .switch .track {
+      position: absolute;
+      inset: 0;
+      background: #d1d5db;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background .2s;
+    }
+    .switch .track::before {
+      content: "";
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      left: 3px;
+      top: 3px;
+      background: #fff;
+      border-radius: 50%;
+      box-shadow: 0 1px 3px rgba(0,0,0,.22);
+      transition: transform .2s;
+    }
+    .switch input:checked + .track { background: var(--red); }
+    .switch input:checked + .track::before { transform: translateX(20px); }
+
+    main { padding: 12px 16px 14px; }
+
+    /* Status Card */
+    .status-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 11px 12px;
+      margin-bottom: 14px;
+    }
+    .status-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .status-state {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-weight: 600;
+      font-size: 12.5px;
+      min-width: 0;
+    }
+    .status-state span {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #9ca3af;
+      flex-shrink: 0;
+    }
+    .dot.live {
+      background: var(--red);
+      box-shadow: 0 0 0 3px rgba(229, 57, 53, .18);
+    }
+    .dot.ok {
+      background: var(--green);
+      box-shadow: 0 0 0 3px rgba(22, 163, 74, .18);
+    }
+    .voice-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--purple-soft);
+      color: var(--purple);
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      max-width: 150px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .progress-wrap {
+      height: 4px;
+      background: #fee2e2;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 9px 0 8px;
+    }
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--red);
+      border-radius: 999px;
+      transition: width .35s ease;
+    }
+    .status-meta {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .status-meta .right { text-align: right; }
+    .status-err {
+      margin-top: 6px;
+      font-size: 11px;
+      color: var(--red-dark);
+      font-weight: 600;
+    }
+
+    /* Section labels */
+    .sec-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #374151;
+      margin: 0 0 7px;
+    }
+
+    /* Segmented control */
+    .seg {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      background: #f1f3f5;
+      padding: 4px;
+      border-radius: var(--radius);
+      margin-bottom: 10px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      border-radius: 9px;
+      padding: 8px 6px;
+      cursor: pointer;
+      text-align: center;
+      transition: all .16s ease;
+      font-family: inherit;
+    }
+    .seg-btn strong {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #374151;
+    }
+    .seg-btn small {
+      display: block;
+      font-size: 10.5px;
+      color: var(--muted);
+      margin-top: 1px;
+    }
+    .seg-btn.active {
+      background: #fff;
+      box-shadow: 0 1px 4px rgba(16, 24, 40, .10);
+    }
+    .seg-btn.active strong { color: var(--red); }
+
+    /* Voice Selector Card */
+    .voice-picker {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 9px 12px;
+      background: #fff;
+      cursor: pointer;
+      transition: border-color .15s, box-shadow .15s;
+      margin-bottom: 8px;
+    }
+    .voice-picker:hover { border-color: #d0d5dd; }
+    .voice-picker:focus-within {
+      border-color: var(--red);
+      box-shadow: 0 0 0 3px rgba(229, 57, 53, .12);
+    }
+    .avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #f43f5e, #e53935);
+      color: #fff;
+      font-weight: 700;
+      font-size: 12px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .voice-info { flex: 1; min-width: 0; }
+    .voice-info b {
+      display: block;
+      font-size: 13px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .voice-info small {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .chev { color: #9ca3af; font-size: 12px; flex-shrink: 0; }
+    .voice-picker select {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    /* Compact Local Server Strip */
+    .server-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 10px;
+      margin-bottom: 12px;
+    }
+    .srv-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      font-size: 11.5px;
+      color: #374151;
+      font-weight: 500;
+    }
+    .srv-left span {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .srv-pill-btn {
+      border: none;
+      border-radius: 8px;
+      padding: 5px 10px;
+      font: 600 11.5px/1 inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: opacity .15s, background .15s;
+    }
+    .srv-pill-btn.start { background: var(--green); color: #fff; }
+    .srv-pill-btn.start:hover:not(:disabled) { background: #15803d; }
+    .srv-pill-btn.stop { background: var(--red-soft); color: var(--red-dark); border: 1px solid #fecaca; }
+    .srv-pill-btn.stop:hover:not(:disabled) { background: #fee2e2; }
+    .srv-pill-btn:disabled { opacity: .6; cursor: wait; }
+
+    /* Audio & Display Accordion Card */
+    .panel {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: #fff;
+      overflow: hidden;
+    }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 13px;
+      cursor: pointer;
+      user-select: none;
+      font-weight: 700;
+      font-size: 12.5px;
+    }
+    .panel-head:hover { background: #fafafa; }
+    .panel-arrow {
+      color: #6b7280;
+      font-size: 11px;
+      transition: transform .2s;
+    }
+    .panel.collapsed .panel-arrow { transform: rotate(180deg); }
+    .panel.collapsed .panel-body { display: none; }
+    .panel-body { padding: 2px 13px 12px; }
+
+    .slider-row { margin-bottom: 11px; }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 5px;
+      font-size: 12px;
+      color: #374151;
+    }
+    .slider-head b {
+      color: var(--red);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type=range] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: #e5e7eb;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #fff;
+      border: 2.5px solid var(--red);
+      box-shadow: 0 1px 3px rgba(0,0,0,.18);
+      cursor: pointer;
+    }
+
+    .sub-toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 4px;
+    }
+    .sub-toggle-row b { display: block; font-size: 12.5px; font-weight: 600; }
+    .sub-toggle-row small { display: block; font-size: 11px; color: var(--muted); }
+
+    /* Footer */
+    .foot {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      padding: 10px 16px 14px;
+      border-top: 1px solid #f2f4f7;
+    }
+    .foot-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #fff;
+      color: #374151;
+      font: 600 12px/1 inherit;
+      cursor: pointer;
+      transition: border-color .15s, background .15s, color .15s;
+    }
+    .foot-btn:hover { border-color: #d0d5dd; background: #f9fafb; color: var(--text); }
+
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <header class="head">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+          <path d="M12 2L14.6 9.4L22 12L14.6 14.6L12 22L9.4 14.6L2 12L9.4 9.4L12 2Z" fill="currentColor"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1>ViệtVoice <span>AI</span></h1>
+        <small>Thuyết minh video bằng AI</small>
+      </div>
+    </div>
+    <label class="switch" title="Bật/tắt thuyết minh">
+      <input type="checkbox" id="enabled">
+      <span class="track"></span>
+    </label>
+  </header>
+
+  <main>
+    <section class="status-card">
+      <div class="status-top">
+        <div class="status-state">
+          <i class="dot" id="statusDot"></i>
+          <span id="statusTitle">Đang kiểm tra…</span>
+        </div>
+        <div class="voice-pill" id="voicePill">✦ VieNeu</div>
+      </div>
+      <div class="progress-wrap">
+        <div class="progress-bar" id="progressBar"></div>
+      </div>
+      <div class="status-meta">
+        <span id="statusLeft">Mở video YouTube để bắt đầu</span>
+        <span class="right" id="statusRight">Tự động nhận diện</span>
+      </div>
+      <div class="status-err" id="statusErr" hidden></div>
+    </section>
+
+    <div class="sec-label">Giọng đọc</div>
+    <div class="seg" role="tablist">
+      <button type="button" class="seg-btn" id="segVieneu" data-voice="vieneu_local">
+        <strong>VieNeu Local</strong>
+        <small>GPU trên máy</small>
+      </button>
+      <button type="button" class="seg-btn" id="segGoogle" data-voice="google_tts">
+        <strong>Google TTS</strong>
+        <small>Tiếng Việt</small>
+      </button>
+    </div>
+
+    <div id="localWrap">
+      <div class="voice-picker" title="Bấm để chọn giọng VieNeu Local">
+        <div class="avatar" id="voiceAvatar">VN</div>
+        <div class="voice-info">
+          <b id="voiceName">Mặc định của server</b>
+          <small id="voiceDesc">VieNeu Local • 48kHz</small>
+        </div>
+        <span class="chev">▾</span>
+        <select id="vieneuLocalVoice" aria-label="Chọn giọng VieNeu Local">
+          <option value="">Mặc định của server</option>
+        </select>
+      </div>
+
+      <div class="server-strip">
+        <div class="srv-left">
+          <i class="dot" id="srvDot"></i>
+          <span id="srvText">Đang kiểm tra server…</span>
+        </div>
+        <button type="button" class="srv-pill-btn start" id="btnStartServer">▶ Bật</button>
+        <button type="button" class="srv-pill-btn stop" id="btnStopServer" hidden>⏹ Tắt</button>
+        <button type="button" class="srv-pill-btn start" id="btnInstallServer" hidden style="background:#e53935">⬇ Cài đặt</button>
+      </div>
+      <div id="installHint" hidden style="font-size:11px;color:#b91c1c;background:#fff1f0;border:1px solid #fecaca;border-radius:8px;padding:7px 9px;margin:-4px 0 10px">
+        Máy này chưa cài VieNeu Local. Bấm <b>⬇ Cài đặt</b> rồi mở file <code>CaiDat-VieNeu-Local.bat</code> vừa tải để tự động cài GPU/CPU &amp; kết nối.
+      </div>
+    </div>
+
+    <section class="panel" id="audioPanel">
+      <div class="panel-head" id="panelToggle">
+        <span>Âm thanh &amp; hiển thị</span>
+        <span class="panel-arrow">▲</span>
+      </div>
+      <div class="panel-body">
+        <div class="slider-row">
+          <div class="slider-head">
+            <span>Tốc độ đọc</span>
+            <b id="rateVal">1.00×</b>
+          </div>
+          <input type="range" id="speechRate" min="0.8" max="1.5" step="0.05" value="1">
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-head">
+            <span>Tiếng gốc khi thuyết minh</span>
+            <b id="duckVal">15%</b>
+          </div>
+          <input type="range" id="duckPercent" min="0" max="100" step="1" value="15">
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-head">
+            <span>Giọng thuyết minh</span>
+            <b id="dubVal">100%</b>
+          </div>
+          <input type="range" id="dubVolume" min="0" max="100" step="1" value="100">
+        </div>
+
+        <div class="sub-toggle-row">
+          <div>
+            <b>Hiện phụ đề dịch</b>
+            <small>Hiển thị trên video</small>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="showOverlay">
+            <span class="track"></span>
+          </label>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <button type="button" class="foot-btn" id="btnReloadSubs">↻ Tải lại phụ đề</button>
+    <button type="button" class="foot-btn" id="btnOpenSettings">⚙ Cài đặt</button>
+  </footer>
+
+  <script src="installer-template.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
