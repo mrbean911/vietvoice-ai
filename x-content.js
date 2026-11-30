@@ -365,11 +365,8 @@
       if (!needTrans) {
         cues.forEach((c) => { c.vi = c.text; });
       } else {
-        btn.textContent = `⏳ Đang dịch ${cues.length} câu…`;
-        // Dịch theo từng lô 20 câu
-        for (let off = 0; off < cues.length; off += 20) {
-          if (activeDub !== dub) return;
-          const slice = cues.slice(off, off + 20);
+        const translateSlice = async (off, size) => {
+          const slice = cues.slice(off, off + size);
           const items = slice.map((c, j) => {
             const idx = off + j;
             const nxt = cues[idx + 1];
@@ -388,6 +385,19 @@
           for (const [k, v] of Object.entries(r.translations || {})) {
             if (cues[Number(k)] && typeof v === 'string') cues[Number(k)].vi = v;
           }
+        };
+
+        // Lô mở đầu siêu nhanh 5 câu để vào tiếng ngay lập tức (~1s), phần còn lại dịch ngầm song song
+        btn.textContent = `⏳ Đang dịch nhanh… (0/${cues.length})`;
+        await translateSlice(0, 5);
+        if (activeDub !== dub) return;
+        if (cues.length > 5) {
+          (async () => {
+            for (let off = 5; off < cues.length; off += 20) {
+              if (activeDub !== dub) return;
+              try { await translateSlice(off, 20); } catch (e) { /* tiếp tục lô sau */ }
+            }
+          })();
         }
       }
 
@@ -533,11 +543,45 @@
     btn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      startVideoDub(videoEl, btn, subEl);
+      if (activeDub && activeDub.video === videoEl) {
+        videoEl.dataset.vvUserStopped = '1';
+        stopActiveVideoDub();
+      } else {
+        delete videoEl.dataset.vvUserStopped;
+        startVideoDub(videoEl, btn, subEl);
+      }
     });
 
     wrap.appendChild(btn);
     wrap.appendChild(subEl);
+    videoEl.__vvDubBtn = btn;
+    videoEl.__vvSubEl = subEl;
+    maybeAutoStartVideo(videoEl);
+  }
+
+  let autoStartTimer = null;
+  function isVisibleVideo(v) {
+    if (!v || !v.isConnected) return false;
+    const r = v.getBoundingClientRect();
+    return r.width >= 240 && r.height >= 140 && r.bottom > 60 && r.top < window.innerHeight - 60;
+  }
+
+  function maybeAutoStartVideo(videoEl) {
+    if (!settings.enabled || !videoEl || videoEl.dataset.vvUserStopped === '1') return;
+    if (activeDub && activeDub.video === videoEl) return;
+    if (videoEl.paused || videoEl.ended || !isVisibleVideo(videoEl)) return;
+    // Trên bảng tin X, video cuộn ngang thường tự phát ở chế độ muted -> chỉ tự bật khi có tiếng hoặc đang ở trang chi tiết /status/
+    if (videoEl.muted && !/\/status\/\d+/i.test(location.pathname)) return;
+    clearTimeout(autoStartTimer);
+    autoStartTimer = setTimeout(() => {
+      if (!settings.enabled || !videoEl.isConnected || videoEl.paused || videoEl.ended) return;
+      if (videoEl.dataset.vvUserStopped === '1') return;
+      if (activeDub && activeDub.video === videoEl) return;
+      if (!isVisibleVideo(videoEl)) return;
+      if (videoEl.__vvDubBtn && videoEl.__vvSubEl) {
+        startVideoDub(videoEl, videoEl.__vvDubBtn, videoEl.__vvSubEl);
+      }
+    }, 650);
   }
 
   function scanPage() {
@@ -579,15 +623,38 @@
       }
     } else if (msg.type === 'SETTINGS_UPDATED' && msg.settings) {
       Object.assign(settings, msg.settings);
+      if (settings.enabled === false) stopActiveVideoDub();
       sendResponse({ ok: true });
     }
   });
 
-  let scanTimer = null;
-  const obs = new MutationObserver(() => {
-    clearTimeout(scanTimer);
-    scanTimer = setTimeout(scanPage, 250);
-  });
+  // Dùng Throttle (không bị đói timer khi DOM video cập nhật liên tục) + bắt sự kiện play ở capture phase
+  let scanScheduled = false;
+  const scheduleScan = () => {
+    if (scanScheduled) return;
+    scanScheduled = true;
+    setTimeout(() => {
+      scanScheduled = false;
+      scanPage();
+    }, 250);
+  };
+  const obs = new MutationObserver(scheduleScan);
   obs.observe(document.documentElement, { childList: true, subtree: true });
+  document.addEventListener('play', (e) => {
+    if (e.target && e.target.tagName === 'VIDEO') {
+      decorateVideo(e.target);
+      maybeAutoStartVideo(e.target);
+    }
+  }, true);
+  document.addEventListener('volumechange', (e) => {
+    if (e.target && e.target.tagName === 'VIDEO' && !e.target.muted) {
+      decorateVideo(e.target);
+      maybeAutoStartVideo(e.target);
+    }
+  }, true);
+  document.addEventListener('loadedmetadata', (e) => {
+    if (e.target && e.target.tagName === 'VIDEO') decorateVideo(e.target);
+  }, true);
+  setInterval(scanPage, 1200);
   scanPage();
 })();

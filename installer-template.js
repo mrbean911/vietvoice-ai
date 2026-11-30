@@ -307,13 +307,15 @@ class WhisperTranscriber:
         print(f"[Whisper] Sẵn sàng trên CPU sau {time.time() - t0:.1f}s", flush=True)
         return self.model
 
-    def _extract_audio_wav(self, media_url: str, out_wav: str) -> None:
+    def _extract_audio_wav(self, media_url: str, out_wav: str, referer: str | None = None) -> None:
         ffmpeg = self._ffmpeg_path()
+        ref = (referer or "https://x.com/").strip()
         cmd = [
             ffmpeg,
             "-y",
             "-loglevel", "error",
-            "-headers", "Referer: https://x.com/\\r\\nUser-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36\\r\\n",
+            "-rw_timeout", "15000000",
+            "-headers", f"Referer: {ref}\\r\\nUser-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36\\r\\n",
             "-i", media_url,
             "-vn",
             "-ac", "1",
@@ -323,12 +325,12 @@ class WhisperTranscriber:
             out_wav,
         ]
         creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-        proc = subprocess.run(cmd, capture_output=True, timeout=300, creationflags=creationflags)
+        proc = subprocess.run(cmd, capture_output=True, timeout=180, creationflags=creationflags)
         if proc.returncode != 0 or not os.path.exists(out_wav) or os.path.getsize(out_wav) < 1000:
             err = (proc.stderr or b"").decode("utf-8", errors="ignore").strip()
             raise RuntimeError(f"Không tách được âm thanh từ video ({err[:180] or 'link hết hạn/không hỗ trợ'})")
 
-    def transcribe_url(self, media_url: str, language: str | None = None) -> dict:
+    def transcribe_url(self, media_url: str, language: str | None = None, referer: str | None = None) -> dict:
         media_url = str(media_url or "").strip()
         if not media_url or not media_url.startswith(("http://", "https://")):
             raise ValueError("URL video không hợp lệ.")
@@ -338,19 +340,19 @@ class WhisperTranscriber:
             self._cache.move_to_end(cache_key)
             return self._cache[cache_key]
 
-        with self._lock:
-            if cache_key in self._cache:
-                return self._cache[cache_key]
+        # Tách audio ngoài GPU lock để nếu 1 link bị chậm/lỗi mạng không bao giờ khóa cứng các video khác
+        t0 = time.time()
+        tmp_fd, tmp_wav = tempfile.mkstemp(suffix=".wav", prefix="vv_x_")
+        os.close(tmp_fd)
+        try:
+            self._extract_audio_wav(media_url, tmp_wav, referer=referer)
+            with wave.open(tmp_wav, "rb") as wf:
+                pcm = wf.readframes(wf.getnframes())
+            audio_np = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
 
-            t0 = time.time()
-            tmp_fd, tmp_wav = tempfile.mkstemp(suffix=".wav", prefix="vv_x_")
-            os.close(tmp_fd)
-            try:
-                self._extract_audio_wav(media_url, tmp_wav)
-                # Đọc trực tiếp WAV 16kHz mono thành numpy float32 (tránh lỗi PyAV 19 metadata_errors)
-                with wave.open(tmp_wav, "rb") as wf:
-                    pcm = wf.readframes(wf.getnframes())
-                audio_np = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
+            with self._lock:
+                if cache_key in self._cache:
+                    return self._cache[cache_key]
                 model = self._ensure_model()
                 lang_arg = None if (not language or language == "auto") else language
                 segments, info = model.transcribe(
@@ -388,12 +390,12 @@ class WhisperTranscriber:
                 while len(self._cache) > 10:
                     self._cache.popitem(last=False)
                 return result
-            finally:
-                try:
-                    if os.path.exists(tmp_wav):
-                        os.remove(tmp_wav)
-                except Exception:
-                    pass
+        finally:
+            try:
+                if os.path.exists(tmp_wav):
+                    os.remove(tmp_wav)
+            except Exception:
+                pass
 
 
 def make_handler(engine: VieNeuEngine, transcriber: WhisperTranscriber):
@@ -478,6 +480,7 @@ def make_handler(engine: VieNeuEngine, transcriber: WhisperTranscriber):
                     res = transcriber.transcribe_url(
                         media_url=payload.get("url") or "",
                         language=payload.get("language") or "auto",
+                        referer=payload.get("referer") or None,
                     )
                     self._send_json(200, res)
                 except Exception as e:

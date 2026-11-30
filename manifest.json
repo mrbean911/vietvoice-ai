@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "ViệtVoice AI",
-  "version": "3.2.1",
-  "description": "Tự động dịch & thuyết minh video YouTube, bài đăng và mọi video trên X (Twitter) bằng AI + VieNeu Local (GPU) & Whisper.",
+  "version": "3.7.0",
+  "description": "Dịch & thuyết minh video YouTube, X, Douyin, Xiaohongshu (RedNote) và bài viết Zhihu bằng AI + VieNeu Local (GPU) & Whisper.",
   "permissions": ["storage", "activeTab", "scripting", "nativeMessaging"],
   "options_page": "options.html",
   "host_permissions": [
@@ -10,6 +10,10 @@
     "*://*.x.com/*",
     "*://*.twitter.com/*",
     "*://*.twimg.com/*",
+    "*://*.zhihu.com/*",
+    "*://*.xiaohongshu.com/*",
+    "*://*.rednote.com/*",
+    "*://*.douyin.com/*",
     "https://rexapf.com/*",
     "https://api.deepseek.com/*",
     "https://api.openai.com/*",
@@ -41,6 +45,22 @@
     {
       "matches": ["*://*.x.com/*", "*://*.twitter.com/*"],
       "js": ["x-content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["*://*.zhihu.com/*", "*://*.xiaohongshu.com/*", "*://*.rednote.com/*"],
+      "js": ["cn-reader.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["*://*.xiaohongshu.com/*", "*://*.rednote.com/*", "*://*.douyin.com/*"],
+      "js": ["cn-inject.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["*://*.xiaohongshu.com/*", "*://*.rednote.com/*", "*://*.douyin.com/*"],
+      "js": ["cn-video.js"],
       "run_at": "document_idle"
     }
   ],

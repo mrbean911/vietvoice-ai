@@ -1,15 +1,19 @@
 # ViệtVoice AI
 
-Extension Chrome / Microsoft Edge (Manifest V3) giúp **dịch & thuyết minh video YouTube, bài đăng và mọi video trên X (Twitter) sang tiếng Việt theo thời gian thực bằng AI**.
+Extension Chrome / Microsoft Edge (Manifest V3) giúp **dịch & thuyết minh video YouTube, X (Twitter), Xiaohongshu (RedNote), bài viết Zhihu và Douyin (Beta) sang tiếng Việt theo thời gian thực bằng AI**.
 
 Chạy **100% cục bộ** (Vanilla JS/HTML/CSS, không backend trung gian, không thu thập dữ liệu).
 
 ## Tính năng nổi bật
 
-- **Thuyết minh YouTube theo thời gian thực:** Tự động lấy phụ đề gốc, gom câu thông minh không ngắt ngang xương, dịch cuốn chiếu bằng AI, tua timeline nhanh không bị hẫng và khóa âm lượng tiếng gốc êm mượt.
+- **Thuyết minh YouTube theo thời gian thực:** Tự động lấy phụ đề gốc, gom câu thông minh không ngắt ngang xương, dịch lô ưu tiên `4 câu` vào tiếng tức thì, tua timeline mượt, khóa âm lượng tiếng gốc 2 lớp và pill trạng thái nổi hỗ trợ Fullscreen.
 - **Dịch & Thuyết minh toàn diện trên X (`x.com` / `twitter.com`):**
-  - **Bài đăng / Bình luận / Thread:** Gắn sẵn nút **✦ Dịch** và **🔊 Đọc** ngay dưới các bài tiếng nước ngoài.
-  - **Mọi Video trên X (kể cả không có phụ đề CC):** Tích hợp **Faster-Whisper** chạy ngay trên GPU để tự tách lời có mốc thời gian → dịch AI → thuyết minh đồng bộ kèm phụ đề nổi tự co giãn theo khung video.
+  - **Bài đăng / Bình luận / Thread:** Nút **✦ Dịch** và **🔊 Đọc** ngay dưới các bài tiếng nước ngoài.
+  - **Mọi Video trên X (kể cả không có CC):** Tự động thuyết minh bằng **Faster-Whisper (GPU)** + dịch AI + **VieNeu Local (48kHz)** (hỗ trợ video dài tới 2 tiếng), phụ đề nổi tự co giãn theo khung video.
+- **Đọc & Thuyết minh nội dung Trung Quốc:**
+  - **Xiaohongshu / RedNote (`xiaohongshu.com`, `rednote.com`):** Dịch bài viết & bình luận đa ngôn ngữ (giữ nguyên bộ Prompt tiếng Anh), đọc VieNeu và tự động thuyết minh video.
+  - **Zhihu (`zhihu.com`):** Dịch bài viết & Hỏi & Đáp từng đoạn `<p>` giữ nguyên hình ảnh, code block, thuật ngữ kỹ thuật + đọc VieNeu.
+  - **Douyin (`douyin.com` — *Thử nghiệm Beta, chế độ thủ công*):** Gắn nút **🎙 Thuyết minh (Beta)** trên video để bật thử thủ công (không tự chạy nền khi lướt feed).
 - **Linh hoạt API dịch AI:** Hỗ trợ kết nối **RexAPF**, **DeepSeek**, **ChatGPT (OpenAI)** (hoặc bất kỳ endpoint tương thích OpenAI nào), lưu riêng API Key cho từng nhà cung cấp.
 - **2 chế độ giọng đọc miễn phí & Tự thích nghi phần cứng:**
   - **VieNeu Local (GPU 48kHz):** 25 giọng tiếng Việt siêu tự nhiên chạy ngay trên máy, miễn phí không giới hạn ký tự. Hỗ trợ **bật/tắt triệt để 1-click ngay trên popup** (0 MB RAM/VRAM khi tắt), **tự chọn cổng rảnh (Auto-Port)**, **tự tối ưu cấu hình theo dung lượng VRAM/CPU** và **bộ cài tự động 1-click** cho máy Windows mới.
@@ -27,6 +31,12 @@ Chạy **100% cục bộ** (Vanilla JS/HTML/CSS, không backend trung gian, khô
 5. Mở **YouTube** hoặc **X (`x.com`)** và trải nghiệm!
 
 ## Lịch sử cập nhật (Changelog)
+
+### v3.7.0
+- **Mở rộng nền tảng Trung Quốc (Zhihu, RedNote / Xiaohongshu, Douyin Beta):**
+  - **Zhihu & RedNote / Xiaohongshu:** Dịch bài viết từng đoạn giữ nguyên ảnh/code/Prompt tiếng Anh, dịch bình luận đa ngôn ngữ, đọc VieNeu và tự động thuyết minh video RedNote bằng Whisper GPU (`language="zh"`).
+  - **Douyin (Beta - Thủ công):** Giữ nút bấm thủ công **🎙 Thuyết minh (Beta)** ưu tiên luồng `audio_mp4`, không tự chạy nền khi lướt feed.
+- **Tăng tốc khởi động & chống treo:** Lô dịch mở đầu siêu nhanh (`4–5 câu`), đổi `MutationObserver` sang Throttle + bắt sự kiện `play` giúp nút thuyết minh hiện ngay tức thì (~0.2s), thêm `-rw_timeout 15s` và tách bước tải `ffmpeg` ra ngoài khóa GPU.
 
 ### v3.2.1
 - **Nâng giới hạn độ dài video trên X lên 2 tiếng:** Gỡ mốc cắt 15 phút (`900s` → `7200s`) khi tách âm thanh Whisper và nâng timeout lên 5 phút để thuyết minh trọn vẹn các video dài trên X.

@@ -63,13 +63,13 @@ async function handleMessage(msg, sender) {
     case 'TRANSLATE_BATCH':
       return translateBatch(msg);
     case 'TRANSLATE_TEXT':
-      return translateText(msg.text);
+      return translateText(msg.text, msg.mode);
     case 'GOOGLE_TTS':
       return googleTts(msg.text);
     case 'VIENEU_LOCAL_TTS':
       return vieneuLocalTts(msg.text, msg.voice, msg.url);
     case 'VIENEU_LOCAL_TRANSCRIBE':
-      return vieneuLocalTranscribe(msg.url, msg.language);
+      return vieneuLocalTranscribe(msg.url, msg.language, msg.referer);
     case 'VIENEU_LOCAL_VOICES':
       return vieneuLocalVoices(msg.url);
     case 'VIENEU_LOCAL_CONTROL':
@@ -605,24 +605,26 @@ async function translateBatch(msg) {
   return { ok: true, translations: r.map };
 }
 
-/** Dịch nhanh 1 bài đăng / bình luận (dùng cho X/Twitter) */
-async function translateText(rawText) {
-  const text = String(rawText || '').trim().slice(0, 3000);
+/** Dịch nhanh 1 bài đăng / đoạn văn (dùng cho X, Zhihu, Xiaohongshu) */
+async function translateText(rawText, mode = 'social') {
+  const text = String(rawText || '').trim().slice(0, 3500);
   if (!text) return { ok: false, code: 'EMPTY', message: 'Nội dung trống.' };
   const s = await getSettings();
   if (!s.apiKey || !String(s.apiKey).trim()) {
     return { ok: false, code: 'NO_KEY', message: 'Chưa nhập API Key AI trong Cài đặt.' };
   }
+  const sysPrompt =
+    mode === 'cn_xhs'
+      ? 'Bạn là dịch giả chuyên mảng AI & sáng tạo nội dung (Xiaohongshu). Hãy dịch bài viết tiếng Trung sang tiếng Việt tự nhiên, súc tích. QUAN TRỌNG: giữ nguyên các đoạn Prompt tiếng Anh (nếu có), tên công cụ AI, mã code, #hashtag và cấu trúc xuống dòng. CHỈ trả về bản dịch tiếng Việt.'
+      : mode === 'cn_article'
+      ? 'Bạn là biên dịch viên công nghệ/AI chuyên sâu (Zhihu). Hãy dịch đoạn văn tiếng Trung sang tiếng Việt chính xác, tự nhiên, giữ nguyên thuật ngữ kỹ thuật tiếng Anh quen thuộc, tên thư viện, tham số, mã lệnh và định dạng xuống dòng. CHỈ trả về bản dịch tiếng Việt.'
+      : 'Bạn là dịch giả mạng xã hội chuyên nghiệp. Hãy dịch bài đăng sau sang tiếng Việt tự nhiên, dễ hiểu, giữ nguyên @mention, #hashtag, link và định dạng xuống dòng. CHỈ trả về bản dịch tiếng Việt, không giải thích.';
   const urls = buildChatUrls(s.baseUrl);
   const body = {
     model: (s.model || DEFAULTS.model).trim(),
     temperature: 0.3,
     messages: [
-      {
-        role: 'system',
-        content:
-          'Bạn là dịch giả mạng xã hội chuyên nghiệp. Hãy dịch bài đăng sau sang tiếng Việt tự nhiên, dễ hiểu, giữ nguyên @mention, #hashtag, link và định dạng xuống dòng. CHỈ trả về bản dịch tiếng Việt, không giải thích.'
-      },
+      { role: 'system', content: sysPrompt },
       { role: 'user', content: text }
     ]
   };
@@ -1001,7 +1003,7 @@ async function vieneuLocalTts(text, voiceOverride, urlOverride) {
   }
 }
 
-async function vieneuLocalTranscribe(mediaUrl, language = 'auto') {
+async function vieneuLocalTranscribe(mediaUrl, language = 'auto', referer = null) {
   try {
     const s = await getSettings();
     const base = normalizeLocalUrl(s.vieneuLocalUrl);
@@ -1012,7 +1014,7 @@ async function vieneuLocalTranscribe(mediaUrl, language = 'auto') {
       res = await fetch(base + '/v1/audio/transcribe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: mediaUrl, language }),
+        body: JSON.stringify({ url: mediaUrl, language, referer: referer || undefined }),
         signal: ctrl.signal
       });
     } finally {

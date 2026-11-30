@@ -98,7 +98,11 @@
   async function activeSupportedTab() {
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      if (tab && tab.id != null && /^https?:\/\/([^/]+\.)?(youtube\.com|x\.com|twitter\.com)\//i.test(tab.url || '')) {
+      if (
+        tab &&
+        tab.id != null &&
+        /^https?:\/\/([^/]+\.)?(youtube\.com|x\.com|twitter\.com|zhihu\.com|xiaohongshu\.com|rednote\.com|douyin\.com)\//i.test(tab.url || '')
+      ) {
         return tab;
       }
     } catch (e) { /* ignore */ }
@@ -223,21 +227,43 @@
     els.statusErr.hidden = true;
     if (!tab) {
       els.statusDot.className = 'dot';
-      els.statusTitle.textContent = state.enabled ? 'Chờ video YouTube / X' : 'Đang tắt';
+      els.statusTitle.textContent = state.enabled ? 'Chờ YouTube / X / Douyin / XHS' : 'Đang tắt';
       els.progressBar.style.width = '0%';
-      els.statusLeft.textContent = 'Mở YouTube hoặc X để bắt đầu';
+      els.statusLeft.textContent = 'Mở YouTube, X, Douyin, RedNote hoặc Zhihu';
       els.statusRight.textContent = 'Sẵn sàng';
       return;
     }
-    const isX = /^https?:\/\/([^/]+\.)?(x\.com|twitter\.com)\//i.test(tab.url || '');
+    const urlStr = tab.url || '';
+    const isX = /^https?:\/\/([^/]+\.)?(x\.com|twitter\.com)\//i.test(urlStr);
+    const isDouyin = /^https?:\/\/([^/]+\.)?douyin\.com\//i.test(urlStr);
+    const isZhihu = /^https?:\/\/([^/]+\.)?zhihu\.com\//i.test(urlStr);
+    const isXhs = /^https?:\/\/([^/]+\.)?(xiaohongshu|rednote)\.com\//i.test(urlStr);
+    const isArticleSite = isZhihu || isXhs;
     try {
       const st = await chrome.tabs.sendMessage(tab.id, { type: 'GET_STATUS' });
-      if (!state.enabled && !isX) {
+      if (!state.enabled && !isX && !isDouyin && !isArticleSite) {
         els.statusDot.className = 'dot';
         els.statusTitle.textContent = 'Thuyết minh đang tắt';
         els.progressBar.style.width = '0%';
         els.statusLeft.textContent = 'Bật công tắc góc trên để bắt đầu';
         els.statusRight.textContent = '';
+        return;
+      }
+      if (isArticleSite) {
+        const siteLabel = isZhihu ? 'Zhihu' : 'RedNote / XHS';
+        els.statusDot.className = 'dot ok';
+        els.statusTitle.textContent = st && st.speaking ? `Đang đọc bài ${siteLabel}` : `Đang hoạt động trên ${siteLabel}`;
+        els.progressBar.style.width = '100%';
+        els.statusLeft.textContent = isXhs ? 'Bấm ✦ Dịch bài hoặc 🎙 trên video' : 'Bấm ✦ Dịch bài hoặc 🔊 Đọc trên trang';
+        els.statusRight.textContent = `${siteLabel} · AI`;
+        return;
+      }
+      if (isDouyin && (!st || !st.active)) {
+        els.statusDot.className = 'dot ok';
+        els.statusTitle.textContent = 'Douyin (Thử nghiệm Beta)';
+        els.progressBar.style.width = '0%';
+        els.statusLeft.textContent = 'Chế độ thủ công: bấm 🎙 trên video để thử';
+        els.statusRight.textContent = 'Beta · Whisper ZH';
         return;
       }
       if (st && st.awaiting) {

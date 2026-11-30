@@ -688,8 +688,14 @@
     S.lastSpoken = -1;
     S.active = true;
     duck(); // giữ ổn định âm lượng tiếng gốc ngay khi bắt đầu thuyết minh, không giật lên xuống giữa các câu
+    // Tăng tốc mở đầu: bắn ngay lô ưu tiên 4 câu tại vị trí hiện tại để vào tiếng chỉ sau ~1-1.5s
+    const vInit = getVideo();
+    const initBase = vInit ? Math.max(0, locate(vInit.currentTime).cur >= 0 ? locate(vInit.currentTime).cur : locate(vInit.currentTime).next) : 0;
+    if (S.needTranslate) translateFastAt(initBase);
+    else prefetchTts(initBase);
     clearInterval(S.timer);
     S.timer = setInterval(tick, TICK_MS);
+    setTimeout(tick, 0);
   }
 
   async function startVideo() {
