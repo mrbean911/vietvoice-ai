@@ -1,27 +1,30 @@
 # ViệtVoice AI
 
-Extension Chrome / Microsoft Edge (Manifest V3) giúp **tự động lấy phụ đề YouTube, dịch sang tiếng Việt theo thời gian thực bằng AI và thuyết minh giọng Việt tự nhiên**.
+Extension Chrome / Microsoft Edge (Manifest V3) giúp **dịch & thuyết minh video YouTube, bài đăng và mọi video trên X (Twitter) sang tiếng Việt theo thời gian thực bằng AI**.
 
 Chạy **100% cục bộ** (Vanilla JS/HTML/CSS, không backend trung gian, không thu thập dữ liệu).
 
 ## Tính năng nổi bật
 
-- **Dịch phụ đề thông minh bằng AI:** Hỗ trợ kết nối API của **RexAPF**, **DeepSeek**, **ChatGPT (OpenAI)** (hoặc bất kỳ endpoint tương thích OpenAI nào), tự động nhận diện chủ đề & thuật ngữ của video để dịch tự nhiên, súc tích.
-- **2 chế độ giọng đọc miễn phí:**
-  - **VieNeu Local (GPU 48kHz):** 25 giọng tiếng Việt siêu tự nhiên chạy trực tiếp trên máy (tận dụng NVIDIA GPU hoặc CPU), miễn phí không giới hạn ký tự. Hỗ trợ **bật/tắt triệt để 1-click ngay trên popup** (0 MB RAM/VRAM khi tắt) và **bộ cài tự động 1-click** cho máy Windows mới.
-  - **Google Translate TTS:** Giọng tiếng Việt miễn phí trực tuyến, tự động dự phòng khi chưa bật server local.
-- **Đồng bộ tốc độ & giữ âm lượng tiếng gốc êm mượt:** Tự chỉnh tốc độ đọc theo nhịp video, giữ tiếng gốc ổn định không bị giật lên xuống giữa các câu.
-- **Phụ đề nổi linh hoạt:** Hộp phụ đề tiếng Việt (hoặc song ngữ) kéo thả được, chỉnh cỡ chữ, hoạt động cả ở chế độ toàn màn hình, kèm thanh nút điều khiển nhanh ngay cạnh nút CC của YouTube.
-- **Tự động dọn bộ nhớ đệm:** Mặc định chỉ giữ kịch bản của video đang xem (tự xóa khi đổi video / đóng trình duyệt) và giải phóng ngay RAM âm thanh sau mỗi câu đọc.
+- **Thuyết minh YouTube theo thời gian thực:** Tự động lấy phụ đề gốc, gom câu thông minh không ngắt ngang xương, dịch cuốn chiếu bằng AI, tua timeline nhanh không bị hẫng và khóa âm lượng tiếng gốc êm mượt.
+- **Dịch & Thuyết minh toàn diện trên X (`x.com` / `twitter.com`):**
+  - **Bài đăng / Bình luận / Thread:** Gắn sẵn nút **✦ Dịch** và **🔊 Đọc** ngay dưới các bài tiếng nước ngoài.
+  - **Mọi Video trên X (kể cả không có phụ đề CC):** Tích hợp **Faster-Whisper** chạy ngay trên GPU để tự tách lời có mốc thời gian → dịch AI → thuyết minh đồng bộ kèm phụ đề nổi tự co giãn theo khung video.
+- **Linh hoạt API dịch AI:** Hỗ trợ kết nối **RexAPF**, **DeepSeek**, **ChatGPT (OpenAI)** (hoặc bất kỳ endpoint tương thích OpenAI nào), lưu riêng API Key cho từng nhà cung cấp.
+- **2 chế độ giọng đọc miễn phí & Tự thích nghi phần cứng:**
+  - **VieNeu Local (GPU 48kHz):** 25 giọng tiếng Việt siêu tự nhiên chạy ngay trên máy, miễn phí không giới hạn ký tự. Hỗ trợ **bật/tắt triệt để 1-click ngay trên popup** (0 MB RAM/VRAM khi tắt), **tự chọn cổng rảnh (Auto-Port)**, **tự tối ưu cấu hình theo dung lượng VRAM/CPU** và **bộ cài tự động 1-click** cho máy Windows mới.
+  - **Google Translate TTS:** Giọng tiếng Việt miễn phí trực tuyến, tự động dự phòng khi chưa bật server local hoặc dùng trên máy cấu hình thấp.
+- **Phụ đề nổi & Tự động dọn bộ nhớ đệm:** Hộp phụ đề tiếng Việt (hoặc song ngữ) kéo thả được, hoạt động cả toàn màn hình; mặc định chỉ giữ kịch bản của video đang xem (tự xóa khi đổi video / đóng trình duyệt) và giải phóng ngay RAM âm thanh sau mỗi câu đọc.
 
 ## Hướng dẫn cài đặt
 
-1. Tải mã nguồn về máy (`Code → Download ZIP` rồi giải nén, hoặc `git clone`).
+1. Tải mã nguồn về máy (`Code → Download ZIP` rồi giải nén, hoặc `git clone https://github.com/mrbean911/vietvoice-ai.git`).
 2. Mở trình duyệt Edge (`edge://extensions`) hoặc Chrome (`chrome://extensions`).
 3. Bật **Chế độ nhà phát triển (Developer mode)** → bấm **Tải tiện ích đã giải nén (Load unpacked)** → chọn thư mục chứa file `manifest.json`.
 4. Mở popup **ViệtVoice AI** → bấm **⚙ Cài đặt**:
    - Tab **Dịch & AI**: chọn **RexAPF / DeepSeek / ChatGPT** và nhập API Key của bạn.
-   - Tab **Giọng đọc**: chọn **VieNeu Local** → bấm **⬇ Tải & Cài ngay** rồi click đúp file `CaiDat-VieNeu-Local.bat` vừa tải để máy tự cài đặt & kết nối tự động (chỉ cần chạy 1 lần duy nhất).
+   - Tab **Giọng đọc**: chọn **VieNeu Local** → bấm **⬇ Tải & Cài ngay** rồi click đúp file `CaiDat-VieNeu-Local.bat` vừa tải để máy tự cài đặt (Python, PyTorch GPU/CPU, VieNeu, Faster-Whisper) & kết nối tự động (chỉ cần chạy 1 lần duy nhất).
+5. Mở **YouTube** hoặc **X (`x.com`)** và trải nghiệm!
 
 ## Lịch sử cập nhật (Changelog)
 
