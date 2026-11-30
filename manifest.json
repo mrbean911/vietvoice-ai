@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "ViệtVoice AI",
-  "version": "3.7.2",
-  "description": "Dịch & thuyết minh video YouTube, X, Douyin, Xiaohongshu (RedNote) và bài viết Zhihu bằng AI + VieNeu Local (GPU) & Whisper.",
+  "version": "3.8.0",
+  "description": "Dịch & thuyết minh video YouTube (ưu tiên chính), X (Twitter), Xiaohongshu (RedNote) và Douyin (Beta) bằng AI + VieNeu Local (GPU) & Whisper.",
   "permissions": ["storage", "activeTab", "scripting", "nativeMessaging"],
   "options_page": "options.html",
   "host_permissions": [
@@ -10,7 +10,6 @@
     "*://*.x.com/*",
     "*://*.twitter.com/*",
     "*://*.twimg.com/*",
-    "*://*.zhihu.com/*",
     "*://*.xiaohongshu.com/*",
     "*://*.rednote.com/*",
     "*://*.douyin.com/*",
@@ -48,7 +47,7 @@
       "run_at": "document_idle"
     },
     {
-      "matches": ["*://*.zhihu.com/*", "*://*.xiaohongshu.com/*", "*://*.rednote.com/*"],
+      "matches": ["*://*.xiaohongshu.com/*", "*://*.rednote.com/*"],
       "js": ["cn-reader.js"],
       "run_at": "document_idle"
     },

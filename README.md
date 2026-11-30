@@ -1,19 +1,17 @@
 # ViệtVoice AI
 
-Extension Chrome / Microsoft Edge (Manifest V3) giúp **dịch & thuyết minh video YouTube, X (Twitter), Xiaohongshu (RedNote), bài viết Zhihu và Douyin (Beta) sang tiếng Việt theo thời gian thực bằng AI**.
+Extension Chrome / Microsoft Edge (Manifest V3) chuyên **dịch & thuyết minh video sang tiếng Việt bằng AI** trên **4 nền tảng video** (ưu tiên chính **YouTube**, kèm **X / Twitter**, **Xiaohongshu / RedNote** và **Douyin Beta**).
 
-Chạy **100% cục bộ** (Vanilla JS/HTML/CSS, không backend trung gian, không thu thập dữ liệu).
+Chạy **100% cục bộ** (Vanilla JS/HTML/CSS, kiến trúc tách biệt từng nền tảng nên sửa nền tảng phụ không ảnh hưởng YouTube, không backend trung gian, không thu thập dữ liệu).
 
 ## Tính năng nổi bật
 
-- **Thuyết minh YouTube theo thời gian thực (Tự động):** Tự động lấy phụ đề gốc (CC), gom câu thông minh không ngắt ngang xương, dịch lô ưu tiên `4 câu` vào tiếng tức thì, tua timeline mượt, khóa âm lượng tiếng gốc 2 lớp và pill trạng thái nổi hỗ trợ Fullscreen.
-- **Dịch & Thuyết minh toàn diện trên X (`x.com` / `twitter.com`):**
+- **YouTube (Ưu tiên chính — Tự động theo thời gian thực):** Tách biệt hoàn toàn trong module riêng (`inject.js` + `content.js`). Tự động lấy phụ đề gốc (CC), gom câu thông minh không ngắt ngang xương, dịch lô ưu tiên `4 câu` vào tiếng tức thì, tua timeline mượt, khóa âm lượng tiếng gốc 2 lớp và pill trạng thái nổi hỗ trợ Fullscreen.
+- **X / Twitter (`x.com` / `twitter.com`):**
+  - **Video trên X (bấm `🎙 Thuyết minh` để chạy):** Nhận diện giọng nói bằng **Faster-Whisper (GPU)** + dịch AI + **VieNeu Local (48kHz)** (hỗ trợ video dài tới 2 tiếng), phụ đề nổi tự co giãn theo khung video.
   - **Bài đăng / Bình luận / Thread:** Nút **✦ Dịch** và **🔊 Đọc** ngay dưới các bài tiếng nước ngoài.
-  - **Mọi Video trên X (không có CC — bấm `🎙 Thuyết minh` để chạy):** Nhận diện giọng nói bằng **Faster-Whisper (GPU)** + dịch AI + **VieNeu Local (48kHz)** (hỗ trợ video dài tới 2 tiếng), phụ đề nổi tự co giãn theo khung video.
-- **Đọc & Thuyết minh nội dung Trung Quốc:**
-  - **Xiaohongshu / RedNote (`xiaohongshu.com`, `rednote.com`):** Dịch bài viết & bình luận đa ngôn ngữ (giữ nguyên bộ Prompt tiếng Anh), đọc VieNeu và bấm **🎙 Thuyết minh** trên video để dịch & thuyết minh bằng Whisper GPU.
-  - **Zhihu (`zhihu.com`):** Dịch bài viết & Hỏi & Đáp từng đoạn `<p>` giữ nguyên hình ảnh, code block, thuật ngữ kỹ thuật + đọc VieNeu.
-  - **Douyin (`douyin.com` — *Thử nghiệm Beta*):** Gắn nút **🎙 Thuyết minh (Beta)** trên video để bật thử thủ công.
+- **Xiaohongshu / RedNote (`xiaohongshu.com`, `rednote.com`):** Bấm **🎙 Thuyết minh** trên video để dịch & thuyết minh bằng Whisper GPU; dịch bài viết & bình luận đa ngôn ngữ (giữ nguyên bộ Prompt tiếng Anh) + đọc VieNeu.
+- **Douyin (`douyin.com` — *Thử nghiệm Beta*):** Gắn nút **🎙 Thuyết minh (Beta)** trên video để bật thử thủ công.
 - **Linh hoạt API dịch AI:** Hỗ trợ kết nối **RexAPF**, **DeepSeek**, **ChatGPT (OpenAI)** (hoặc bất kỳ endpoint tương thích OpenAI nào), lưu riêng API Key cho từng nhà cung cấp.
 - **2 chế độ giọng đọc miễn phí & Tự thích nghi phần cứng:**
   - **VieNeu Local (GPU 48kHz):** 25 giọng tiếng Việt siêu tự nhiên chạy ngay trên máy, miễn phí không giới hạn ký tự. Hỗ trợ **bật/tắt triệt để 1-click ngay trên popup** (0 MB RAM/VRAM khi tắt), **tự chọn cổng rảnh (Auto-Port)**, **tự tối ưu cấu hình theo dung lượng VRAM/CPU** và **bộ cài tự động 1-click** cho máy Windows mới.
@@ -31,6 +29,11 @@ Chạy **100% cục bộ** (Vanilla JS/HTML/CSS, không backend trung gian, khô
 5. Mở **YouTube** hoặc **X (`x.com`)** và trải nghiệm!
 
 ## Lịch sử cập nhật (Changelog)
+
+### v3.8.0
+- **Tinh gọn mã nguồn — Tập trung 4 nền tảng video (ưu tiên chính YouTube):**
+  - Gỡ bỏ hoàn toàn mã nguồn & quyền truy cập của **Zhihu** (`manifest.json`, `cn-reader.js`, `background.js`, `popup.js`) giúp extension nhẹ hơn (~150 dòng code dư).
+  - Giữ kiến trúc **tách biệt hoàn toàn từng nền tảng** (`inject.js` + `content.js` chỉ dành cho YouTube; `x-*.js` cho X; `cn-*.js` cho RedNote/Douyin) để mọi tinh chỉnh trên nền tảng phụ không bao giờ làm ảnh hưởng YouTube.
 
 ### v3.7.2
 - **Sửa triệt để lỗi lưu bản dịch cũ trên RedNote / Xiaohongshu:**

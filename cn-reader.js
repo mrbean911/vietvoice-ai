@@ -1,6 +1,6 @@
 /**
- * cn-reader.js - Dịch bài viết, Hỏi & Đáp, bộ Prompt & đọc thuyết minh VieNeu Local
- * trên Zhihu (zhihu.com) và Xiaohongshu (xiaohongshu.com).
+ * cn-reader.js - Dịch bài viết, bộ Prompt, bình luận & đọc VieNeu Local
+ * trên Xiaohongshu / RedNote (xiaohongshu.com, rednote.com).
  * Hoàn toàn độc lập với YouTube và X.
  */
 (() => {
@@ -9,11 +9,9 @@
   window.__vietvoiceCnReaderLoaded = true;
 
   const HOST = location.hostname.toLowerCase();
-  const IS_ZHIHU = /(^|\.)zhihu\.com$/.test(HOST);
   const IS_XHS = /(^|\.)(xiaohongshu|rednote)\.com$/.test(HOST);
-  if (!IS_ZHIHU && !IS_XHS) return;
+  if (!IS_XHS) return;
 
-  const PLATFORM_NAME = IS_ZHIHU ? 'Zhihu' : 'RedNote / XHS';
   const HAS_ZH_RE = /[\u4e00-\u9fff]/;
   const VI_DIACRITICS_RE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/gi;
   const looksVietnamese = (s) => {
@@ -268,147 +266,7 @@
   }
 
   /* ================================================================ */
-  /* 1) ZHIHU: Dịch từng đoạn (giữ nguyên ảnh & code) + Đọc VieNeu    */
-  /* ================================================================ */
-  function collectZhihuBlocks(container) {
-    const nodes = Array.from(container.querySelectorAll('p, li, h1, h2, h3, h4, blockquote'));
-    const out = [];
-    for (const n of nodes) {
-      if (n.closest('pre, code, .highlight, .vv-cn-bar, .vv-cn-box')) continue;
-      // Bỏ qua node cha nếu chứa <p> con bên trong (ví dụ blockquote bọc nhiều <p>)
-      if (n.tagName !== 'P' && n.querySelector('p')) continue;
-      const txt = (n.innerText || '').trim();
-      if (txt.length >= 4 && HAS_ZH_RE.test(txt)) out.push(n);
-    }
-    return out;
-  }
-
-  function decorateZhihuArticle(container) {
-    if (!container || container.dataset.vvCnBound) return;
-    const raw = (container.innerText || '').trim();
-    if (raw.length < 25 || !HAS_ZH_RE.test(raw)) return;
-    container.dataset.vvCnBound = '1';
-
-    const bar = document.createElement('div');
-    bar.className = 'vv-cn-bar';
-
-    const btnTrans = document.createElement('button');
-    btnTrans.type = 'button';
-    btnTrans.className = 'vv-cn-btn';
-    btnTrans.textContent = '✦ Dịch bài (Zhihu)';
-
-    const btnSpeak = document.createElement('button');
-    btnSpeak.type = 'button';
-    btnSpeak.className = 'vv-cn-btn';
-    btnSpeak.textContent = '🔊 Đọc';
-
-    const status = document.createElement('span');
-    status.className = 'vv-cn-status';
-
-    let translatedBoxes = [];
-    let isShowing = false;
-
-    async function ensureArticleTranslated() {
-      const blocks = collectZhihuBlocks(container);
-      if (!blocks.length) {
-        // Fallback nếu bài không chia thẻ <p>
-        const vi = await translateCnText(raw.slice(0, 3000), 'cn_article');
-        let box = container.querySelector(':scope > .vv-cn-box');
-        if (!box) {
-          box = document.createElement('div');
-          box.className = 'vv-cn-box';
-          bar.insertAdjacentElement('afterend', box);
-        }
-        box.textContent = vi;
-        box.hidden = false;
-        translatedBoxes = [box];
-        return [vi];
-      }
-
-      const viList = [];
-      for (let i = 0; i < blocks.length; i++) {
-        const node = blocks[i];
-        let box = node.nextElementSibling && node.nextElementSibling.classList.contains('vv-cn-box')
-          ? node.nextElementSibling
-          : null;
-        if (box && box.textContent.trim()) {
-          box.hidden = false;
-          viList.push(box.textContent.trim());
-          continue;
-        }
-        status.textContent = `Đang dịch đoạn ${i + 1}/${blocks.length}…`;
-        status.className = 'vv-cn-status';
-        const vi = await translateCnText((node.innerText || '').trim(), 'cn_article');
-        if (!box) {
-          box = document.createElement('div');
-          box.className = 'vv-cn-box';
-          node.insertAdjacentElement('afterend', box);
-        }
-        box.textContent = vi;
-        box.hidden = false;
-        translatedBoxes.push(box);
-        viList.push(vi);
-      }
-      status.textContent = `✓ Đã dịch ${viList.length} đoạn`;
-      return viList;
-    }
-
-    btnTrans.addEventListener('click', async (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (isShowing && translatedBoxes.length) {
-        translatedBoxes.forEach((b) => { b.hidden = true; });
-        isShowing = false;
-        btnTrans.classList.remove('active');
-        btnTrans.textContent = '✦ Hiện bản dịch';
-        return;
-      }
-      btnTrans.disabled = true;
-      btnTrans.textContent = '⏳ Đang dịch…';
-      try {
-        await ensureArticleTranslated();
-        isShowing = true;
-        btnTrans.classList.add('active');
-        btnTrans.textContent = '✦ Ẩn bản dịch';
-      } catch (err) {
-        status.textContent = '⚠ ' + ((err && err.message) || err);
-        status.className = 'vv-cn-status err';
-        btnTrans.textContent = '✦ Thử lại';
-      } finally {
-        btnTrans.disabled = false;
-      }
-    });
-
-    btnSpeak.addEventListener('click', async (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (activeSpeakState && activeSpeakState.btn === btnSpeak) {
-        stopReading();
-        return;
-      }
-      btnSpeak.disabled = true;
-      try {
-        const viList = await ensureArticleTranslated();
-        isShowing = true;
-        btnTrans.classList.add('active');
-        btnTrans.textContent = '✦ Ẩn bản dịch';
-        btnSpeak.disabled = false;
-        await readTextsSequential(viList, btnSpeak, status);
-      } catch (err) {
-        status.textContent = '⚠ ' + ((err && err.message) || err);
-        status.className = 'vv-cn-status err';
-        btnSpeak.disabled = false;
-      }
-    });
-
-    bar.appendChild(btnTrans);
-    bar.appendChild(btnSpeak);
-    bar.appendChild(status);
-    container.insertAdjacentElement('afterbegin', bar);
-  }
-
-  /* ================================================================ */
-  /* 2) XIAOHONGSHU: Dịch bài + Prompt (giữ nguyên prompt EN) + Đọc   */
+  /* XIAOHONGSHU / REDNOTE: Dịch bài + Prompt (giữ nguyên EN) + Đọc   */
   /* ================================================================ */
   function decorateXhsNote(noteEl) {
     if (!noteEl || noteEl.dataset.vvCnBound) return;
@@ -539,24 +397,16 @@
     for (const fn of boundResetters) {
       try { fn(); } catch (e) { /* ignore */ }
     }
-    if (IS_ZHIHU) {
-      document.querySelectorAll('.QuestionHeader-title, .Post-Title').forEach((el) =>
-        attachSimpleTranslator(el, { small: true, mode: 'cn_article' })
-      );
-      document.querySelectorAll('.RichContent-inner, .Post-RichTextContainer').forEach(decorateZhihuArticle);
+    const notes = document.querySelectorAll('.note-content, .note-scroller .content');
+    if (notes.length) {
+      notes.forEach(decorateXhsNote);
+    } else {
+      const fallbackDesc = document.querySelector('#detail-desc, #detail-title');
+      if (fallbackDesc && fallbackDesc.parentElement) decorateXhsNote(fallbackDesc.parentElement);
     }
-    if (IS_XHS) {
-      const notes = document.querySelectorAll('.note-content, .note-scroller .content');
-      if (notes.length) {
-        notes.forEach(decorateXhsNote);
-      } else {
-        const fallbackDesc = document.querySelector('#detail-desc, #detail-title');
-        if (fallbackDesc && fallbackDesc.parentElement) decorateXhsNote(fallbackDesc.parentElement);
-      }
-      document.querySelectorAll('.comment-item .content, .comment-inner .content, [class*="comment"] .content').forEach((el) =>
-        attachSimpleTranslator(el, { small: true, mode: 'cn_xhs', allowAnyForeign: true })
-      );
-    }
+    document.querySelectorAll('.comment-item .content, .comment-inner .content, [class*="comment"] .content').forEach((el) =>
+      attachSimpleTranslator(el, { small: true, mode: 'cn_xhs', allowAnyForeign: true })
+    );
   }
 
   chrome.storage.local.get(DEFAULTS).then((s) => { settings = { ...DEFAULTS, ...s }; }).catch(() => {});
@@ -572,8 +422,8 @@
     if (msg.type === 'GET_STATUS') {
       sendResponse({
         active: false,
-        platform: IS_ZHIHU ? 'zhihu' : 'xiaohongshu',
-        platformName: PLATFORM_NAME,
+        platform: 'xiaohongshu',
+        platformName: 'RedNote / XHS',
         speaking: !!activeSpeakState
       });
     } else if (msg.type === 'SETTINGS_UPDATED' && msg.settings) {

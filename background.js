@@ -605,7 +605,7 @@ async function translateBatch(msg) {
   return { ok: true, translations: r.map };
 }
 
-/** Dịch nhanh 1 bài đăng / đoạn văn (dùng cho X, Zhihu, Xiaohongshu) */
+/** Dịch nhanh 1 bài đăng / bình luận (dùng cho X và Xiaohongshu / RedNote) */
 async function translateText(rawText, mode = 'social') {
   const text = String(rawText || '').trim().slice(0, 3500);
   if (!text) return { ok: false, code: 'EMPTY', message: 'Nội dung trống.' };
@@ -615,9 +615,7 @@ async function translateText(rawText, mode = 'social') {
   }
   const sysPrompt =
     mode === 'cn_xhs'
-      ? 'Bạn là dịch giả chuyên mảng AI & sáng tạo nội dung (Xiaohongshu). Hãy dịch bài viết tiếng Trung sang tiếng Việt tự nhiên, súc tích. QUAN TRỌNG: giữ nguyên các đoạn Prompt tiếng Anh (nếu có), tên công cụ AI, mã code, #hashtag và cấu trúc xuống dòng. CHỈ trả về bản dịch tiếng Việt.'
-      : mode === 'cn_article'
-      ? 'Bạn là biên dịch viên công nghệ/AI chuyên sâu (Zhihu). Hãy dịch đoạn văn tiếng Trung sang tiếng Việt chính xác, tự nhiên, giữ nguyên thuật ngữ kỹ thuật tiếng Anh quen thuộc, tên thư viện, tham số, mã lệnh và định dạng xuống dòng. CHỈ trả về bản dịch tiếng Việt.'
+      ? 'Bạn là dịch giả chuyên mảng AI & sáng tạo nội dung (Xiaohongshu / RedNote). Hãy dịch bài viết sang tiếng Việt tự nhiên, súc tích. QUAN TRỌNG: giữ nguyên các đoạn Prompt tiếng Anh (nếu có), tên công cụ AI, mã code, #hashtag và cấu trúc xuống dòng. CHỈ trả về bản dịch tiếng Việt.'
       : 'Bạn là dịch giả mạng xã hội chuyên nghiệp. Hãy dịch bài đăng sau sang tiếng Việt tự nhiên, dễ hiểu, giữ nguyên @mention, #hashtag, link và định dạng xuống dòng. CHỈ trả về bản dịch tiếng Việt, không giải thích.';
   const urls = buildChatUrls(s.baseUrl);
   const body = {

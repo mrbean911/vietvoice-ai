@@ -101,7 +101,7 @@
       if (
         tab &&
         tab.id != null &&
-        /^https?:\/\/([^/]+\.)?(youtube\.com|x\.com|twitter\.com|zhihu\.com|xiaohongshu\.com|rednote\.com|douyin\.com)\//i.test(tab.url || '')
+        /^https?:\/\/([^/]+\.)?(youtube\.com|x\.com|twitter\.com|xiaohongshu\.com|rednote\.com|douyin\.com)\//i.test(tab.url || '')
       ) {
         return tab;
       }
@@ -229,19 +229,17 @@
       els.statusDot.className = 'dot';
       els.statusTitle.textContent = state.enabled ? 'Chờ YouTube / X / Douyin / XHS' : 'Đang tắt';
       els.progressBar.style.width = '0%';
-      els.statusLeft.textContent = 'Mở YouTube, X, Douyin, RedNote hoặc Zhihu';
+      els.statusLeft.textContent = 'Mở YouTube, X, RedNote hoặc Douyin';
       els.statusRight.textContent = 'Sẵn sàng';
       return;
     }
     const urlStr = tab.url || '';
     const isX = /^https?:\/\/([^/]+\.)?(x\.com|twitter\.com)\//i.test(urlStr);
     const isDouyin = /^https?:\/\/([^/]+\.)?douyin\.com\//i.test(urlStr);
-    const isZhihu = /^https?:\/\/([^/]+\.)?zhihu\.com\//i.test(urlStr);
     const isXhs = /^https?:\/\/([^/]+\.)?(xiaohongshu|rednote)\.com\//i.test(urlStr);
-    const isArticleSite = isZhihu || isXhs;
     try {
       const st = await chrome.tabs.sendMessage(tab.id, { type: 'GET_STATUS' });
-      if (!state.enabled && !isX && !isDouyin && !isArticleSite) {
+      if (!state.enabled && !isX && !isDouyin && !isXhs) {
         els.statusDot.className = 'dot';
         els.statusTitle.textContent = 'Thuyết minh đang tắt';
         els.progressBar.style.width = '0%';
@@ -249,13 +247,12 @@
         els.statusRight.textContent = '';
         return;
       }
-      if (isArticleSite) {
-        const siteLabel = isZhihu ? 'Zhihu' : 'RedNote / XHS';
+      if (isXhs) {
         els.statusDot.className = 'dot ok';
-        els.statusTitle.textContent = st && st.speaking ? `Đang đọc bài ${siteLabel}` : `Đang hoạt động trên ${siteLabel}`;
+        els.statusTitle.textContent = st && st.speaking ? 'Đang đọc bài RedNote / XHS' : 'Đang hoạt động trên RedNote / XHS';
         els.progressBar.style.width = '100%';
-        els.statusLeft.textContent = isXhs ? 'Bấm ✦ Dịch bài hoặc 🎙 trên video' : 'Bấm ✦ Dịch bài hoặc 🔊 Đọc trên trang';
-        els.statusRight.textContent = `${siteLabel} · AI`;
+        els.statusLeft.textContent = 'Bấm ✦ Dịch bài hoặc 🎙 trên video';
+        els.statusRight.textContent = 'RedNote · AI';
         return;
       }
       if (isDouyin && (!st || !st.active)) {
