@@ -11,30 +11,110 @@
 (function (root) {
   'use strict';
 
-  const SERVER_PY = `"""VieNeu Local TTS Server cho extension ViệtVoice AI."""
+  const SERVER_PY = `"""VieNeu Local TTS Server cho extension ViệtVoice AI.
+
+Chạy 100% cục bộ trên máy (tận dụng GPU NVIDIA nếu có), không giới hạn ký tự.
+Endpoints:
+  GET  /health           -> Trạng thái server & GPU
+  GET  /voices           -> Danh sách giọng đọc có sẵn
+  POST /v1/audio/speech  -> Tạo âm thanh WAV từ văn bản tiếng Việt
+"""
 from __future__ import annotations
 
 import argparse
 import io
 import json
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
 import wave
+from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 import torch
 
+# Giúp ctranslate2/faster-whisper tìm thấy DLL CUDA đi kèm PyTorch trên Windows
+if os.name == "nt" and hasattr(os, "add_dll_directory"):
+    _torch_lib = os.path.join(os.path.dirname(torch.__file__), "lib")
+    if os.path.isdir(_torch_lib):
+        try:
+            os.add_dll_directory(_torch_lib)
+        except Exception:
+            pass
+
+
+def detect_hardware_profile(forced_device: str | None = None) -> dict:
+    """Tự động đo phần cứng (GPU/VRAM/CPU) để chọn cấu hình VieNeu + Whisper tối ưu, tránh tràn VRAM."""
+    has_cuda = torch.cuda.is_available() and (forced_device is None or forced_device.startswith("cuda"))
+    if has_cuda:
+        try:
+            props = torch.cuda.get_device_properties(0)
+            gpu_name = props.name
+            vram_gb = round(props.total_memory / float(1024 ** 3), 1)
+        except Exception:
+            gpu_name = "NVIDIA GPU"
+            vram_gb = 0.0
+
+        if vram_gb >= 7.5:
+            return {
+                "tier": "high",
+                "gpu_name": gpu_name,
+                "vram_gb": vram_gb,
+                "vieneu_device": forced_device or "cuda",
+                "max_batch_size": 8,
+                "whisper_device": "cuda",
+                "whisper_model": "small",
+                "warning": None,
+            }
+        if vram_gb >= 3.8:
+            w_dev = "cuda" if vram_gb >= 5.5 else "cpu"
+            return {
+                "tier": "medium",
+                "gpu_name": gpu_name,
+                "vram_gb": vram_gb,
+                "vieneu_device": forced_device or "cuda",
+                "max_batch_size": 2,
+                "whisper_device": w_dev,
+                "whisper_model": "base",
+                "warning": f"GPU VRAM thấp ({vram_gb} GB): đã tự tối ưu chế độ nhẹ (Whisper base / {w_dev.upper()}) để tránh tràn bộ nhớ.",
+            }
+        return {
+            "tier": "cpu",
+            "gpu_name": gpu_name,
+            "vram_gb": vram_gb,
+            "vieneu_device": "cpu",
+            "max_batch_size": 1,
+            "whisper_device": "cpu",
+            "whisper_model": "base",
+            "warning": f"GPU chỉ có {vram_gb} GB VRAM (quá thấp): đã tự chuyển sang chế độ CPU. Nên dùng Google TTS nếu thấy chậm.",
+        }
+
+    return {
+        "tier": "cpu",
+        "gpu_name": None,
+        "vram_gb": 0.0,
+        "vieneu_device": "cpu",
+        "max_batch_size": 1,
+        "whisper_device": "cpu",
+        "whisper_model": "base",
+        "warning": "Máy không có GPU NVIDIA (đang chạy CPU): tốc độ tạo giọng & tách lời sẽ chậm hơn. Bạn có thể chuyển sang Google TTS nếu thấy trễ.",
+    }
+
 
 class VieNeuEngine:
-    def __init__(self, device: str | None = None, mode: str = "v3turbo", max_batch_size: int = 8):
-        self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+    def __init__(self, device: str | None = None, mode: str = "v3turbo", max_batch_size: int = 8, hw_profile: dict | None = None):
+        self.hw = hw_profile or detect_hardware_profile(device)
+        self.device = device or self.hw["vieneu_device"]
         self.mode = mode
-        self.max_batch_size = max_batch_size
-        self.gpu_name = torch.cuda.get_device_name(0) if self.device.startswith("cuda") and torch.cuda.is_available() else None
+        self.max_batch_size = max_batch_size or self.hw["max_batch_size"]
+        self.gpu_name = self.hw.get("gpu_name")
+        self.vram_gb = self.hw.get("vram_gb", 0.0)
         self.tts = None
         self.loading = True
         self.error: str | None = None
@@ -51,7 +131,7 @@ class VieNeuEngine:
         self.loading = True
         self.error = None
         t0 = time.time()
-        print(f"[VieNeu Local] Dang nap model '{self.mode}' tren {self.device}" + (f" ({self.gpu_name})" if self.gpu_name else "") + "...", flush=True)
+        print(f"[VieNeu Local] Đang nạp model '{self.mode}' trên {self.device}" + (f" ({self.gpu_name})" if self.gpu_name else "") + "...", flush=True)
         try:
             from vieneu import Vieneu
 
@@ -64,8 +144,10 @@ class VieNeuEngine:
                     max_batch_size=self.max_batch_size,
                 )
             except TypeError:
+                # Fallback nếu phiên bản SDK không nhận đủ tham số trên
                 self.tts = Vieneu(mode=self.mode, device=self.device)
 
+            # Lấy danh sách giọng đọc có sẵn
             raw_voices = []
             if hasattr(self.tts, "list_preset_voices"):
                 raw_voices = self.tts.list_preset_voices() or []
@@ -73,29 +155,38 @@ class VieNeuEngine:
             parsed: list[dict] = []
             for v in raw_voices:
                 if isinstance(v, (tuple, list)) and len(v) >= 2:
-                    parsed.append({"id": str(v[1]), "name": str(v[0])})
+                    # SDK thường trả (display_name, voice_id) hoặc (id, name)
+                    label, vid = str(v[0]), str(v[1])
+                    parsed.append({"id": vid, "name": label})
                 elif isinstance(v, dict):
                     vid = str(v.get("id") or v.get("name") or "")
+                    label = str(v.get("name") or vid)
                     if vid:
-                        parsed.append({"id": vid, "name": str(v.get("name") or vid)})
+                        parsed.append({"id": vid, "name": label})
                 elif isinstance(v, str) and v.strip():
                     parsed.append({"id": v.strip(), "name": v.strip()})
 
             self.voices = parsed
             self.default_voice = parsed[0]["id"] if parsed else None
 
+            # Warm-up CUDA graph nếu SDK hỗ trợ
             if self.device.startswith("cuda"):
                 try:
                     eng = getattr(self.tts, "_get_batch_engine", lambda: None)()
                     if eng is not None and hasattr(eng, "warm_fused"):
                         eng.warm_fused(batch_sizes=(1,))
-                except Exception:
-                    pass
+                except Exception as warm_err:
+                    print(f"[VieNeu Local] Bỏ qua warm-up CUDA graph: {warm_err}", flush=True)
 
-            print(f"[VieNeu Local] SAN SANG sau {time.time() - t0:.1f}s | {len(self.voices)} giong", flush=True)
+            print(
+                f"[VieNeu Local] SẴN SÀNG sau {time.time() - t0:.1f}s | "
+                f"Sample rate: {getattr(self.tts, 'sample_rate', 24000)} Hz | "
+                f"Số giọng: {len(self.voices)}",
+                flush=True,
+            )
         except Exception as e:
             self.error = f"{type(e).__name__}: {e}"
-            print(f"[VieNeu Local] LOI NAP MODEL: {self.error}", flush=True)
+            print(f"[VieNeu Local] LỖI NẠP MODEL: {self.error}", flush=True)
             traceback.print_exc()
         finally:
             self.loading = False
@@ -113,6 +204,7 @@ class VieNeuEngine:
                 self._voice_cache[voice_name] = v
                 return v
             except Exception:
+                # Thử khớp gần đúng không phân biệt hoa thường
                 low = voice_name.strip().lower()
                 for item in self.voices:
                     if item["id"].lower() == low or item["name"].lower() == low:
@@ -126,13 +218,14 @@ class VieNeuEngine:
     def synthesize_wav(self, text: str, voice_name: str | None = None, temperature: float = 0.8) -> bytes:
         text = (text or "").strip()
         if not text:
-            raise ValueError("Van ban trong")
+            raise ValueError("Văn bản trống")
         if self.loading:
-            raise RuntimeError("Model dang khoi dong, vui long doi vai giay...")
+            raise RuntimeError("Model đang khởi động, vui lòng đợi vài giây...")
         if self.error or self.tts is None:
-            raise RuntimeError(self.error or "Model chua san sang")
+            raise RuntimeError(self.error or "Model chưa sẵn sàng")
 
         with self._lock:
+            t0 = time.time()
             voice = self._resolve_voice(voice_name)
             if hasattr(self.tts, "infer_batch"):
                 wavs = self.tts.infer_batch(
@@ -150,7 +243,14 @@ class VieNeuEngine:
                 audio = np.asarray(self.tts.infer(text=text, voice=voice), dtype=np.float32).reshape(-1)
 
             sr = int(getattr(self.tts, "sample_rate", 24000))
-            return float32_to_wav_bytes(audio, sr)
+            wav_bytes = float32_to_wav_bytes(audio, sr)
+            dur = len(audio) / float(sr) if sr > 0 else 0.0
+            print(
+                f"[VieNeu Local] Tạo {dur:.2f}s audio trong {time.time() - t0:.2f}s | "
+                f"voice={voice_name or self.default_voice} | '{text[:45]}'",
+                flush=True,
+            )
+            return wav_bytes
 
 
 def float32_to_wav_bytes(samples: np.ndarray, sample_rate: int) -> bytes:
@@ -165,9 +265,141 @@ def float32_to_wav_bytes(samples: np.ndarray, sample_rate: int) -> bytes:
     return buf.getvalue()
 
 
-def make_handler(engine: VieNeuEngine):
+class WhisperTranscriber:
+    """Lazy-load Faster-Whisper để nhận diện giọng nói cho mọi video trên X (không cần CC)."""
+
+    def __init__(self, prefer_cuda: bool = True, model_size: str = "small"):
+        self.prefer_cuda = prefer_cuda and torch.cuda.is_available()
+        self.model_size = model_size
+        self.model = None
+        self.device_used: str | None = None
+        self._lock = threading.Lock()
+        self._cache: OrderedDict[str, dict] = OrderedDict()
+
+    def _ffmpeg_path(self) -> str:
+        try:
+            import imageio_ffmpeg
+            return imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception:
+            exe = shutil.which("ffmpeg")
+            if exe:
+                return exe
+            raise RuntimeError("Không tìm thấy ffmpeg (cần cài imageio-ffmpeg).")
+
+    def _ensure_model(self):
+        if self.model is not None:
+            return self.model
+        from faster_whisper import WhisperModel
+
+        t0 = time.time()
+        if self.prefer_cuda:
+            try:
+                print(f"[Whisper] Đang nạp model '{self.model_size}' trên CUDA (GPU)...", flush=True)
+                self.model = WhisperModel(self.model_size, device="cuda", compute_type="int8_float16")
+                self.device_used = "cuda"
+                print(f"[Whisper] Sẵn sàng trên CUDA sau {time.time() - t0:.1f}s", flush=True)
+                return self.model
+            except Exception as e:
+                print(f"[Whisper] CUDA không khả dụng ({e}), chuyển sang CPU int8...", flush=True)
+
+        self.model = WhisperModel(self.model_size, device="cpu", compute_type="int8")
+        self.device_used = "cpu"
+        print(f"[Whisper] Sẵn sàng trên CPU sau {time.time() - t0:.1f}s", flush=True)
+        return self.model
+
+    def _extract_audio_wav(self, media_url: str, out_wav: str) -> None:
+        ffmpeg = self._ffmpeg_path()
+        cmd = [
+            ffmpeg,
+            "-y",
+            "-loglevel", "error",
+            "-headers", "Referer: https://x.com/\\r\\nUser-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36\\r\\n",
+            "-i", media_url,
+            "-vn",
+            "-ac", "1",
+            "-ar", "16000",
+            "-t", "900",
+            "-f", "wav",
+            out_wav,
+        ]
+        creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+        proc = subprocess.run(cmd, capture_output=True, timeout=90, creationflags=creationflags)
+        if proc.returncode != 0 or not os.path.exists(out_wav) or os.path.getsize(out_wav) < 1000:
+            err = (proc.stderr or b"").decode("utf-8", errors="ignore").strip()
+            raise RuntimeError(f"Không tách được âm thanh từ video ({err[:180] or 'link hết hạn/không hỗ trợ'})")
+
+    def transcribe_url(self, media_url: str, language: str | None = None) -> dict:
+        media_url = str(media_url or "").strip()
+        if not media_url or not media_url.startswith(("http://", "https://")):
+            raise ValueError("URL video không hợp lệ.")
+
+        cache_key = media_url.split("?", 1)[0]
+        if cache_key in self._cache:
+            self._cache.move_to_end(cache_key)
+            return self._cache[cache_key]
+
+        with self._lock:
+            if cache_key in self._cache:
+                return self._cache[cache_key]
+
+            t0 = time.time()
+            tmp_fd, tmp_wav = tempfile.mkstemp(suffix=".wav", prefix="vv_x_")
+            os.close(tmp_fd)
+            try:
+                self._extract_audio_wav(media_url, tmp_wav)
+                # Đọc trực tiếp WAV 16kHz mono thành numpy float32 (tránh lỗi PyAV 19 metadata_errors)
+                with wave.open(tmp_wav, "rb") as wf:
+                    pcm = wf.readframes(wf.getnframes())
+                audio_np = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
+                model = self._ensure_model()
+                lang_arg = None if (not language or language == "auto") else language
+                segments, info = model.transcribe(
+                    audio_np,
+                    language=lang_arg,
+                    vad_filter=True,
+                    vad_parameters={"min_silence_duration_ms": 450},
+                    beam_size=3,
+                    condition_on_previous_text=True,
+                )
+                cues = []
+                for seg in segments:
+                    txt = (seg.text or "").strip()
+                    if not txt:
+                        continue
+                    cues.append({
+                        "start": round(float(seg.start), 2),
+                        "end": round(float(seg.end), 2),
+                        "text": txt,
+                    })
+                result = {
+                    "ok": True,
+                    "language": getattr(info, "language", "unknown"),
+                    "duration": round(float(getattr(info, "duration", 0.0)), 2),
+                    "device": self.device_used or "cpu",
+                    "elapsed": round(time.time() - t0, 2),
+                    "cues": cues,
+                }
+                print(
+                    f"[Whisper] Nhận diện {len(cues)} câu ({result['language']}, {result['duration']}s) "
+                    f"trong {result['elapsed']}s trên {result['device']}",
+                    flush=True,
+                )
+                self._cache[cache_key] = result
+                while len(self._cache) > 10:
+                    self._cache.popitem(last=False)
+                return result
+            finally:
+                try:
+                    if os.path.exists(tmp_wav):
+                        os.remove(tmp_wav)
+                except Exception:
+                    pass
+
+
+def make_handler(engine: VieNeuEngine, transcriber: WhisperTranscriber):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args) -> None:
+            # Tắt log HTTP mặc định cho gọn cửa sổ console
             return
 
         def _cors(self) -> None:
@@ -192,52 +424,89 @@ def make_handler(engine: VieNeuEngine):
         def do_GET(self) -> None:
             path = self.path.split("?", 1)[0].rstrip("/") or "/"
             if path in ("/", "/health"):
-                self._send_json(200, {
-                    "ok": True,
-                    "app": "vietvoice-vieneu-local",
-                    "ready": engine.ready,
-                    "loading": engine.loading,
-                    "error": engine.error,
-                    "device": engine.device,
-                    "gpu": engine.gpu_name,
-                    "sample_rate": int(getattr(engine.tts, "sample_rate", 0)) if engine.tts else 0,
-                    "voices_count": len(engine.voices),
-                    "default_voice": engine.default_voice,
-                })
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "app": "vietvoice-vieneu-local",
+                        "ready": engine.ready,
+                        "loading": engine.loading,
+                        "error": engine.error,
+                        "device": engine.device,
+                        "gpu": engine.gpu_name,
+                        "vram_gb": engine.vram_gb,
+                        "hw_tier": engine.hw.get("tier"),
+                        "hw_warning": engine.hw.get("warning"),
+                        "whisper": True,
+                        "whisper_model": transcriber.model_size,
+                        "whisper_device": transcriber.device_used or ("cuda" if transcriber.prefer_cuda else "cpu"),
+                        "sample_rate": int(getattr(engine.tts, "sample_rate", 0)) if engine.tts else 0,
+                        "voices_count": len(engine.voices),
+                        "default_voice": engine.default_voice,
+                    },
+                )
                 return
+
             if path in ("/voices", "/v1/voices"):
-                self._send_json(200, {
-                    "ready": engine.ready,
-                    "default_voice": engine.default_voice,
-                    "voices": engine.voices,
-                })
+                self._send_json(
+                    200,
+                    {
+                        "ready": engine.ready,
+                        "default_voice": engine.default_voice,
+                        "voices": engine.voices,
+                    },
+                )
                 return
-            self._send_json(404, {"error": f"Not found: {path}"})
+
+            self._send_json(404, {"error": f"Không tìm thấy đường dẫn {path}"})
 
         def do_POST(self) -> None:
             path = self.path.split("?", 1)[0].rstrip("/")
             if path == "/shutdown":
-                self._send_json(200, {"ok": True})
+                self._send_json(200, {"ok": True, "message": "Đang tắt VieNeu Local Server..."})
                 threading.Thread(target=lambda: (time.sleep(0.15), os._exit(0)), daemon=True).start()
                 return
-            if path not in ("/v1/audio/speech", "/tts", "/synth"):
-                self._send_json(404, {"error": f"Not found: {path}"})
+            if path in ("/v1/audio/transcribe", "/transcribe"):
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    raw = self.rfile.read(length) if length > 0 else b"{}"
+                    payload = json.loads(raw.decode("utf-8"))
+                except Exception as e:
+                    self._send_json(400, {"error": f"JSON không hợp lệ: {e}"})
+                    return
+                try:
+                    res = transcriber.transcribe_url(
+                        media_url=payload.get("url") or "",
+                        language=payload.get("language") or "auto",
+                    )
+                    self._send_json(200, res)
+                except Exception as e:
+                    traceback.print_exc()
+                    self._send_json(500, {"ok": False, "error": str(e)})
                 return
+            if path not in ("/v1/audio/speech", "/tts", "/synth"):
+                self._send_json(404, {"error": f"Không tìm thấy đường dẫn {path}"})
+                return
+
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                payload = json.loads((self.rfile.read(length) if length > 0 else b"{}").decode("utf-8"))
+                raw = self.rfile.read(length) if length > 0 else b"{}"
+                payload = json.loads(raw.decode("utf-8"))
             except Exception as e:
-                self._send_json(400, {"error": str(e)})
+                self._send_json(400, {"error": f"JSON không hợp lệ: {e}"})
                 return
+
+            text = payload.get("input") or payload.get("text") or ""
+            voice = payload.get("voice") or None
+            temperature = payload.get("temperature", 0.8)
+
             try:
-                wav_bytes = engine.synthesize_wav(
-                    text=str(payload.get("input") or payload.get("text") or ""),
-                    voice_name=payload.get("voice") or None,
-                    temperature=payload.get("temperature", 0.8),
-                )
+                wav_bytes = engine.synthesize_wav(text=str(text), voice_name=voice, temperature=temperature)
             except Exception as e:
-                self._send_json(503 if engine.loading else 500, {"error": str(e)})
+                status = 503 if engine.loading else 500
+                self._send_json(status, {"error": str(e)})
                 return
+
             self.send_response(200)
             self._cors()
             self.send_header("Content-Type", "audio/wav")
@@ -249,18 +518,39 @@ def make_handler(engine: VieNeuEngine):
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description="VieNeu Local TTS Server cho ViệtVoice AI")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=18765)
-    parser.add_argument("--device", default=None)
-    parser.add_argument("--mode", default="v3turbo")
+    parser.add_argument("--device", default=None, help="cuda hoặc cpu (mặc định tự nhận GPU)")
+    parser.add_argument("--mode", default="v3turbo", help="Chế độ VieNeu SDK (mặc định: v3turbo)")
     args = parser.parse_args()
-    engine = VieNeuEngine(device=args.device, mode=args.mode)
+
+    # Tối ưu in tiếng Việt UTF-8 trên Windows console
+    if hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(encoding="utf-8")
+            sys.stderr.reconfigure(encoding="utf-8")
+        except Exception:
+            pass
+
+    hw = detect_hardware_profile(args.device)
+    engine = VieNeuEngine(device=hw["vieneu_device"], mode=args.mode, max_batch_size=hw["max_batch_size"], hw_profile=hw)
+    transcriber = WhisperTranscriber(
+        prefer_cuda=(hw["whisper_device"] == "cuda"),
+        model_size=hw["whisper_model"],
+    )
     threading.Thread(target=engine.load, daemon=True).start()
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(engine))
+
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(engine, transcriber))
+    print(f"====================================================", flush=True)
+    print(f"  VieNeu Local TTS Server - ViệtVoice AI", flush=True)
+    print(f"  Địa chỉ: http://{args.host}:{args.port}", flush=True)
+    print(f"  Nhấn Ctrl + C để tắt server.", flush=True)
+    print(f"====================================================", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
+        print("\\n[VieNeu Local] Đã dừng server.", flush=True)
         server.server_close()
 
 
@@ -566,7 +856,7 @@ if __name__ == "__main__":
       '    echo -> Khong thay NVIDIA GPU, dang cai ban chay CPU...',
       '    uv pip install --python .venv\\Scripts\\python.exe torch torchaudio',
       ')',
-      'uv pip install --python .venv\\Scripts\\python.exe vieneu transformers accelerate safetensors',
+      'uv pip install --python .venv\\Scripts\\python.exe vieneu transformers accelerate safetensors faster-whisper imageio-ffmpeg',
       'if errorlevel 1 (',
       '    echo [LOI] Cai dat thu vien that bai.',
       '    pause',

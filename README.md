@@ -25,6 +25,14 @@ Chạy **100% cục bộ** (Vanilla JS/HTML/CSS, không backend trung gian, khô
 
 ## Lịch sử cập nhật (Changelog)
 
+### v3.1.0
+- **Tự động thích nghi theo GPU / VRAM & Cảnh báo máy yếu:** Server tự đo dung lượng VRAM để chọn cấu hình tối ưu (`≥ 8 GB`: full GPU; `4–7 GB`: giảm batch & dùng Whisper `base` tránh tràn VRAM; không có GPU: chạy CPU ONNX/int8) và hiện cảnh báo thân thiện kèm gợi ý Google TTS trong Popup & Cài đặt.
+
+### v3.0.0 – v3.0.1
+- **Mở rộng sang X (Twitter — `x.com`):**
+  - Tự động gắn nút **✦ Dịch** và **🔊 Đọc** ngay dưới bài đăng / bình luận / thread nước ngoài.
+  - Thuyết minh **MỌI video trên X** (kể cả không có phụ đề CC) bằng **Faster-Whisper (GPU)** + dịch AI + **VieNeu Local (48kHz)**, tự co giãn cỡ chữ phụ đề theo khung video và đồng bộ trạng thái trên Popup.
+
 ### v2.8.0
 - **Tối ưu kéo tua timeline không bị hẫng:** Bổ sung lô dịch nhanh ưu tiên `4 câu` ngay vị trí vừa tua (chạy song song không bị chặn bởi lô nền cũ), chống spam request khi kéo rê (`debounce 180ms`) và bắt nhịp đọc câu sát kế tiếp mượt hơn.
 

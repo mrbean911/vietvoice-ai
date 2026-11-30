@@ -95,6 +95,7 @@
     btnDownloadSetup: $('btnDownloadSetup'),
     btnInstallNow: $('btnInstallNow'),
     setupBanner: $('setupBanner'),
+    hwWarnBanner: $('hwWarnBanner'),
     srvStatusHint: $('srvStatusHint'),
     statState: $('statState'),
     statGpu: $('statGpu'),
@@ -427,11 +428,16 @@
         localVoices = Array.isArray(r.voices) ? r.voices : [];
         renderVoiceGrid();
 
+        if (els.hwWarnBanner) {
+          els.hwWarnBanner.hidden = !r.hwWarning;
+          if (r.hwWarning) els.hwWarnBanner.textContent = '⚠ ' + r.hwWarning;
+        }
         if (r.ready) {
           stopPoll();
           els.statState.textContent = 'Đang chạy';
           els.statState.style.color = '#16a34a';
-          els.statGpu.textContent = (r.gpu || r.device || 'GPU').replace(/^NVIDIA GeForce\s+/i, '');
+          const baseHw = (r.gpu || r.device || 'CPU').replace(/^NVIDIA GeForce\s+/i, '');
+          els.statGpu.textContent = r.vramGb ? `${baseHw} (${r.vramGb} GB)` : baseHw.toUpperCase();
           els.statCount.textContent = `${localVoices.length} giọng`;
           els.srvStatusHint.textContent = '✓ Đã kết nối VieNeu Local Server thành công.';
           els.srvStatusHint.className = 'hint ok';

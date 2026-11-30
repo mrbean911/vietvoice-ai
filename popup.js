@@ -45,6 +45,7 @@
     btnStop: $('btnStopServer'),
     btnInstall: $('btnInstallServer'),
     installHint: $('installHint'),
+    hwWarnHint: $('hwWarnHint'),
     audioPanel: $('audioPanel'),
     panelToggle: $('panelToggle'),
     speechRate: $('speechRate'),
@@ -94,10 +95,12 @@
     input.style.background = `linear-gradient(to right, #e53935 ${pct}%, #e5e7eb ${pct}%)`;
   }
 
-  async function activeYoutubeTab() {
+  async function activeSupportedTab() {
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      if (tab && tab.id != null && /^https?:\/\/([^/]+\.)?youtube\.com\//i.test(tab.url || '')) return tab;
+      if (tab && tab.id != null && /^https?:\/\/([^/]+\.)?(youtube\.com|x\.com|twitter\.com)\//i.test(tab.url || '')) {
+        return tab;
+      }
     } catch (e) { /* ignore */ }
     return null;
   }
@@ -105,7 +108,7 @@
   async function patchSettings(patch) {
     Object.assign(state, patch);
     await chrome.storage.local.set(patch);
-    const tab = await activeYoutubeTab();
+    const tab = await activeSupportedTab();
     if (tab) {
       chrome.tabs.sendMessage(tab.id, { type: 'SETTINGS_UPDATED', settings: patch }).catch(() => {});
     }
@@ -174,9 +177,14 @@
       const r = await chrome.runtime.sendMessage({ type: 'VIENEU_LOCAL_VOICES', url: state.vieneuLocalUrl });
       if (r && r.ok) {
         fillLocalVoices(r.voices || []);
+        if (els.hwWarnHint) {
+          els.hwWarnHint.hidden = !r.hwWarning;
+          if (r.hwWarning) els.hwWarnHint.textContent = '⚠ ' + r.hwWarning;
+        }
         if (r.ready) {
           stopPoll();
-          const hw = (r.gpu || r.device || 'GPU').replace(/^NVIDIA GeForce\s+/i, '');
+          const baseHw = (r.gpu || r.device || 'CPU').replace(/^NVIDIA GeForce\s+/i, '');
+          const hw = r.vramGb ? `${baseHw} (${r.vramGb}GB)` : baseHw.toUpperCase();
           setServerUI('ready', `${hw} • ${(r.voices || []).length} giọng`);
           return 'ready';
         }
@@ -211,19 +219,20 @@
   }
 
   async function refreshVideoStatus() {
-    const tab = await activeYoutubeTab();
+    const tab = await activeSupportedTab();
     els.statusErr.hidden = true;
     if (!tab) {
       els.statusDot.className = 'dot';
-      els.statusTitle.textContent = state.enabled ? 'Chờ video YouTube' : 'Đang tắt';
+      els.statusTitle.textContent = state.enabled ? 'Chờ video YouTube / X' : 'Đang tắt';
       els.progressBar.style.width = '0%';
-      els.statusLeft.textContent = 'Mở một video YouTube để bắt đầu';
+      els.statusLeft.textContent = 'Mở YouTube hoặc X để bắt đầu';
       els.statusRight.textContent = 'Sẵn sàng';
       return;
     }
+    const isX = /^https?:\/\/([^/]+\.)?(x\.com|twitter\.com)\//i.test(tab.url || '');
     try {
       const st = await chrome.tabs.sendMessage(tab.id, { type: 'GET_STATUS' });
-      if (!state.enabled) {
+      if (!state.enabled && !isX) {
         els.statusDot.className = 'dot';
         els.statusTitle.textContent = 'Thuyết minh đang tắt';
         els.progressBar.style.width = '0%';
@@ -240,11 +249,13 @@
         return;
       }
       if (!st || !st.active) {
-        els.statusDot.className = 'dot';
-        els.statusTitle.textContent = 'Đang tìm phụ đề…';
+        els.statusDot.className = isX ? 'dot ok' : 'dot';
+        els.statusTitle.textContent = isX ? 'Đang hoạt động trên X' : 'Đang tìm phụ đề…';
         els.progressBar.style.width = '0%';
-        els.statusLeft.textContent = 'Chưa có phụ đề cho video này';
-        els.statusRight.textContent = '';
+        els.statusLeft.textContent = isX
+          ? 'Bấm ✦ Dịch dưới bài hoặc 🎙 trên video'
+          : 'Chưa có phụ đề cho video này';
+        els.statusRight.textContent = isX ? 'X · Whisper GPU' : '';
         return;
       }
       const total = st.total || 0;
@@ -270,7 +281,7 @@
       }
     } catch (e) {
       els.statusDot.className = 'dot';
-      els.statusTitle.textContent = 'Hãy tải lại trang YouTube';
+      els.statusTitle.textContent = isX ? 'Hãy tải lại trang X' : 'Hãy tải lại trang YouTube';
       els.progressBar.style.width = '0%';
       els.statusLeft.textContent = 'Nhấn Ctrl + F5 để kích hoạt tiện ích';
       els.statusRight.textContent = '';
@@ -393,7 +404,7 @@
   });
 
   els.btnReload.addEventListener('click', async () => {
-    const tab = await activeYoutubeTab();
+    const tab = await activeSupportedTab();
     if (!tab) return;
     els.btnReload.textContent = '↻ Đang tải lại…';
     try {

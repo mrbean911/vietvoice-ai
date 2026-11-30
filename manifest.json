@@ -1,12 +1,15 @@
 {
   "manifest_version": 3,
   "name": "ViệtVoice AI",
-  "version": "2.8.0",
-  "description": "Tự động lấy phụ đề YouTube, dịch sang tiếng Việt qua AI (RexAPF, DeepSeek, ChatGPT) và thuyết minh bằng VieNeu Local (GPU) hoặc Google TTS.",
+  "version": "3.1.0",
+  "description": "Tự động dịch & thuyết minh video YouTube, bài đăng và mọi video trên X (Twitter) bằng AI + VieNeu Local (GPU) & Whisper.",
   "permissions": ["storage", "activeTab", "scripting", "nativeMessaging"],
   "options_page": "options.html",
   "host_permissions": [
     "*://*.youtube.com/*",
+    "*://*.x.com/*",
+    "*://*.twitter.com/*",
+    "*://*.twimg.com/*",
     "https://rexapf.com/*",
     "https://api.deepseek.com/*",
     "https://api.openai.com/*",
@@ -27,6 +30,17 @@
     {
       "matches": ["*://*.youtube.com/*"],
       "js": ["content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["*://*.x.com/*", "*://*.twitter.com/*"],
+      "js": ["x-inject.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["*://*.x.com/*", "*://*.twitter.com/*"],
+      "js": ["x-content.js"],
       "run_at": "document_idle"
     }
   ],

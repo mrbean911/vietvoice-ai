@@ -62,10 +62,14 @@ async function handleMessage(msg, sender) {
       return getInnertubeTracks(msg.videoId);
     case 'TRANSLATE_BATCH':
       return translateBatch(msg);
+    case 'TRANSLATE_TEXT':
+      return translateText(msg.text);
     case 'GOOGLE_TTS':
       return googleTts(msg.text);
     case 'VIENEU_LOCAL_TTS':
       return vieneuLocalTts(msg.text, msg.voice, msg.url);
+    case 'VIENEU_LOCAL_TRANSCRIBE':
+      return vieneuLocalTranscribe(msg.url, msg.language);
     case 'VIENEU_LOCAL_VOICES':
       return vieneuLocalVoices(msg.url);
     case 'VIENEU_LOCAL_CONTROL':
@@ -601,6 +605,58 @@ async function translateBatch(msg) {
   return { ok: true, translations: r.map };
 }
 
+/** Dịch nhanh 1 bài đăng / bình luận (dùng cho X/Twitter) */
+async function translateText(rawText) {
+  const text = String(rawText || '').trim().slice(0, 3000);
+  if (!text) return { ok: false, code: 'EMPTY', message: 'Nội dung trống.' };
+  const s = await getSettings();
+  if (!s.apiKey || !String(s.apiKey).trim()) {
+    return { ok: false, code: 'NO_KEY', message: 'Chưa nhập API Key AI trong Cài đặt.' };
+  }
+  const urls = buildChatUrls(s.baseUrl);
+  const body = {
+    model: (s.model || DEFAULTS.model).trim(),
+    temperature: 0.3,
+    messages: [
+      {
+        role: 'system',
+        content:
+          'Bạn là dịch giả mạng xã hội chuyên nghiệp. Hãy dịch bài đăng sau sang tiếng Việt tự nhiên, dễ hiểu, giữ nguyên @mention, #hashtag, link và định dạng xuống dòng. CHỈ trả về bản dịch tiếng Việt, không giải thích.'
+      },
+      { role: 'user', content: text }
+    ]
+  };
+  let lastErr = { ok: false, code: 'UNKNOWN', message: 'Lỗi dịch bài đăng.' };
+  for (const url of urls) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 30000);
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cleanAsciiKey(s.apiKey) },
+        body: JSON.stringify(body),
+        signal: ctrl.signal
+      });
+      const txt = await res.text().catch(() => '');
+      clearTimeout(timer);
+      let data = null;
+      try { data = JSON.parse(txt); } catch (e) { /* ignore */ }
+      if (!res.ok) {
+        const detail = apiErrorText(res.status, txt, data);
+        lastErr = { ok: false, code: 'HTTP', message: `Lỗi API ${res.status}: ${detail.slice(0, 120)}` };
+        if (res.status === 404 || res.status === 405) continue;
+        return lastErr;
+      }
+      const out = cleanModelContent(extractContent(data));
+      if (out) return { ok: true, text: out };
+    } catch (e) {
+      clearTimeout(timer);
+      lastErr = { ok: false, code: 'NETWORK', message: 'Lỗi kết nối API: ' + errMsg(e) };
+    }
+  }
+  return lastErr;
+}
+
 /** Popup: kiểm tra nhanh API */
 async function testApi() {
   const s = await getSettings();
@@ -868,6 +924,10 @@ async function vieneuLocalVoices(rawUrl) {
       error: (health && health.error) || null,
       device: (health && health.device) || '',
       gpu: (health && health.gpu) || '',
+      vramGb: (health && health.vram_gb) || 0,
+      hwTier: (health && health.hw_tier) || '',
+      hwWarning: (health && health.hw_warning) || '',
+      whisperModel: (health && health.whisper_model) || '',
       defaultVoice: (vData && vData.default_voice) || (health && health.default_voice) || '',
       voices
     };
@@ -937,6 +997,44 @@ async function vieneuLocalTts(text, voiceOverride, urlOverride) {
       message: aborted
         ? 'VieNeu Local phản hồi quá lâu (25s).'
         : 'Chưa chạy VieNeu Local Server (hãy mở start-vieneu-local.bat).'
+    };
+  }
+}
+
+async function vieneuLocalTranscribe(mediaUrl, language = 'auto') {
+  try {
+    const s = await getSettings();
+    const base = normalizeLocalUrl(s.vieneuLocalUrl);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 120000);
+    let res;
+    try {
+      res = await fetch(base + '/v1/audio/transcribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: mediaUrl, language }),
+        signal: ctrl.signal
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || !data.ok) {
+      return {
+        ok: false,
+        code: 'HTTP',
+        message: (data && data.error) || `Whisper lỗi HTTP ${res.status}`
+      };
+    }
+    return data;
+  } catch (e) {
+    const aborted = e && e.name === 'AbortError';
+    return {
+      ok: false,
+      code: aborted ? 'TIMEOUT' : 'OFFLINE',
+      message: aborted
+        ? 'Whisper xử lý quá lâu (>2 phút).'
+        : 'Chưa bật VieNeu Local Server (hãy bấm ▶ Bật Server trong popup ViệtVoice AI).'
     };
   }
 }
