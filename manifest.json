@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ViệtVoice AI",
-  "version": "3.8.0",
+  "version": "3.9.0",
   "description": "Dịch & thuyết minh video YouTube (ưu tiên chính), X (Twitter), Xiaohongshu (RedNote) và Douyin (Beta) bằng AI + VieNeu Local (GPU) & Whisper.",
   "permissions": ["storage", "activeTab", "scripting", "nativeMessaging"],
   "options_page": "options.html",
@@ -43,12 +43,12 @@
     },
     {
       "matches": ["*://*.x.com/*", "*://*.twitter.com/*"],
-      "js": ["x-content.js"],
+      "js": ["whisper-dub.js", "x-content.js"],
       "run_at": "document_idle"
     },
     {
       "matches": ["*://*.xiaohongshu.com/*", "*://*.rednote.com/*"],
-      "js": ["cn-reader.js"],
+      "js": ["whisper-dub.js", "cn-reader.js"],
       "run_at": "document_idle"
     },
     {
@@ -59,7 +59,7 @@
     },
     {
       "matches": ["*://*.xiaohongshu.com/*", "*://*.rednote.com/*", "*://*.douyin.com/*"],
-      "js": ["cn-video.js"],
+      "js": ["whisper-dub.js", "cn-video.js"],
       "run_at": "document_idle"
     }
   ],

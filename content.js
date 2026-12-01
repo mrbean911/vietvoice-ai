@@ -59,6 +59,9 @@
     needTranslate: true,
     timer: null,
     video: null,
+    playerEl: null,
+    translatedCount: 0,
+    lastLocateIdx: 0,
     // dịch
     translating: false,
     fastTranslating: false,
@@ -147,12 +150,20 @@
     }
   }
 
+  function getPlayer() {
+    if (S.playerEl && S.playerEl.isConnected) return S.playerEl;
+    S.playerEl = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
+    return S.playerEl;
+  }
+
   function getVideo() {
+    if (S.video && S.video.isConnected) return S.video;
     return document.querySelector('video.html5-main-video') || document.querySelector('video');
   }
 
   function isAdShowing() {
-    return !!document.querySelector('.html5-video-player.ad-showing');
+    const p = getPlayer();
+    return !!(p && p.classList.contains('ad-showing'));
   }
 
   function decodeEntities(s) {
@@ -650,6 +661,8 @@
     if (sess !== S.session) return;
     S.awaiting = null;
     S.cues = cues;
+    S.translatedCount = 0;
+    S.lastLocateIdx = 0;
     S.trackKey = `${track.languageCode}|${track.kind || 'manual'}|${cues.length}`;
     S.needTranslate = !/^vi/i.test(track.languageCode);
     S.videoMeta = extractVideoMeta();
@@ -667,6 +680,7 @@
 
     if (!S.needTranslate) {
       cues.forEach((c) => { c.vi = c.text; });
+      S.translatedCount = cues.length;
     } else {
       const r = await sendBg({ type: 'DB_GET', videoId });
       if (sess !== S.session) return;
@@ -676,6 +690,7 @@
           const c = cues[Number(k)];
           if (c && typeof v === 'string') { c.vi = v; n++; }
         }
+        S.translatedCount = n;
         L(`IndexedDB: nạp ${n} bản dịch đã lưu cho video ${videoId}`);
       } else {
         L('IndexedDB: chưa có bản dịch lưu cho video này');
@@ -767,6 +782,8 @@
     clearTts(true);
     unbindVideo();
     S.cues = [];
+    S.translatedCount = 0;
+    S.lastLocateIdx = 0;
     S.translating = false;
     S.fastTranslating = false;
     S.isSeeking = false;
@@ -831,20 +848,37 @@
   /* Tick: đồng bộ thời gian, dịch lazy, đọc                           */
   /* ================================================================ */
   function locate(t) {
-    // nhị phân: cue cuối cùng có start <= t
     const c = S.cues;
-    let lo = 0, hi = c.length - 1, ans = -1;
+    const len = c.length;
+    if (!len) return { cur: -1, next: 0 };
+    // Fast-path O(1): kiểm tra ngay vị trí con trỏ lần trước (hoặc câu sát kế tiếp)
+    const hint = S.lastLocateIdx;
+    if (hint >= 0 && hint < len) {
+      const h = c[hint];
+      if (t >= h.start && t < h.end) return { cur: hint, next: hint + 1 };
+      const nxt = hint + 1 < len ? c[hint + 1] : null;
+      if (t >= h.end && (!nxt || t < nxt.start)) return { cur: -1, next: hint + 1 };
+      if (nxt && t >= nxt.start && t < nxt.end) {
+        S.lastLocateIdx = hint + 1;
+        return { cur: hint + 1, next: hint + 2 };
+      }
+    }
+    // Nhị phân O(log N) khi người dùng tua hoặc nhảy đoạn
+    let lo = 0, hi = len - 1, ans = -1;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
       if (c[mid].start <= t) { ans = mid; lo = mid + 1; } else hi = mid - 1;
     }
+    if (ans >= 0) S.lastLocateIdx = ans;
     const cur = ans >= 0 && t < c[ans].end ? ans : -1;
     return { cur, next: ans + 1 };
   }
 
   function tick() {
     try {
-      try { ensurePlayerControls(); } catch (e) { /* không để lỗi UI chặn dịch/đọc */ }
+      if (!ctrlWrap || !ctrlWrap.isConnected) {
+        try { ensurePlayerControls(); } catch (e) { /* không để lỗi UI chặn dịch/đọc */ }
+      }
       if (!S.active) {
         try { renderOverlay(null); } catch (e) { /* ignore */ }
         return;
@@ -987,8 +1021,12 @@
           const c = S.cues[it.i];
           if (!c) continue;
           const v = map[it.i];
-          if (typeof v === 'string' && v) c.vi = v;
-          else if (++c.fail >= 2) c.skip = true;
+          if (typeof v === 'string' && v) {
+            if (!c.vi) S.translatedCount++;
+            c.vi = v;
+          } else if (++c.fail >= 2) {
+            c.skip = true;
+          }
         }
         if (fast && items.length) prefetchTts(items[0].i);
         setTimeout(tick, 0); // đọc ngay khi có bản dịch, không chờ nhịp tick kế
@@ -1486,7 +1524,7 @@
   let statusPillHiddenByUser = false;
 
   function ensureStatusPill() {
-    const player = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
+    const player = getPlayer();
     if (!player) return null;
     injectPlayerStyles();
     if (statusPillEl && statusPillEl.isConnected && player.contains(statusPillEl)) return statusPillEl;
@@ -1517,15 +1555,20 @@
     return pill;
   }
 
+  let lastPillKey = '';
   function updateStatusPill(text, mode = 'idle') {
     if (!text || !settings.enabled) {
-      if (statusPillEl) statusPillEl.hidden = true;
+      if (statusPillEl && !statusPillEl.hidden) statusPillEl.hidden = true;
+      lastPillKey = '';
       if (!text) statusPillHiddenByUser = false;
       return;
     }
     if (statusPillHiddenByUser && mode !== 'loading') return;
+    const key = mode + '|' + text;
+    if (key === lastPillKey && statusPillEl && statusPillEl.isConnected && !statusPillEl.hidden) return;
     const pill = ensureStatusPill();
     if (!pill) return;
+    lastPillKey = key;
     statusPillTxt.textContent = text;
     pill.className = mode || 'idle';
     const isLoad = mode === 'loading';
@@ -1537,11 +1580,12 @@
 
   function syncStatusPillFromState(cur) {
     if (!settings.enabled || !S.active || isAdShowing()) {
-      if (statusPillEl) statusPillEl.hidden = true;
+      if (statusPillEl && !statusPillEl.hidden) statusPillEl.hidden = true;
+      lastPillKey = '';
       return;
     }
     const total = S.cues.length;
-    const translated = S.cues.filter((c) => c.vi).length;
+    const translated = S.translatedCount;
     const curCue = cur >= 0 ? S.cues[cur] : null;
     const waitingCur = curCue && !curCue.vi && !curCue.skip;
 
@@ -1588,7 +1632,7 @@
   }
 
   function ensureOverlay() {
-    const player = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
+    const player = getPlayer();
     if (!player) return null;
     injectPlayerStyles();
     if (overlayEl && overlayEl.isConnected && player.contains(overlayEl)) return overlayEl;
@@ -1675,16 +1719,22 @@
     return overlayEl;
   }
 
+  let lastOverlayKey = '';
   function renderOverlay(cue) {
     if (!settings.enabled || !settings.showOverlay || !cue || !cue.vi) {
-      if (overlayEl) overlayEl.hidden = true;
+      if (overlayEl && !overlayEl.hidden) overlayEl.hidden = true;
+      lastOverlayKey = '';
       return;
     }
+    const showEn = !!(settings.subBilingual && S.needTranslate && cue.text);
+    const key = cue.vi + '\u0001' + (showEn ? cue.text : '');
+    if (key === lastOverlayKey && overlayEl && overlayEl.isConnected && !overlayEl.hidden) return;
     const el = ensureOverlay();
     if (!el) return;
+    lastOverlayKey = key;
     overlayVi.textContent = cue.vi;
-    overlayEn.textContent = S.needTranslate ? cue.text : '';
-    overlayEn.style.display = settings.subBilingual && S.needTranslate && cue.text ? 'block' : 'none';
+    overlayEn.textContent = showEn ? cue.text : '';
+    overlayEn.style.display = showEn ? 'block' : 'none';
     el.hidden = false;
   }
 
@@ -1858,7 +1908,7 @@
           active: S.active,
           videoId: S.videoId,
           total,
-          translated: S.cues.filter((c) => c.vi).length,
+          translated: S.translatedCount,
           spoken: S.lastSpoken >= 0 ? S.lastSpoken + 1 : 0,
           speaking: S.speaking,
           halted: S.halted,

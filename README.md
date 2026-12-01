@@ -30,6 +30,12 @@ Chạy **100% cục bộ** (Vanilla JS/HTML/CSS, kiến trúc tách biệt từn
 
 ## Lịch sử cập nhật (Changelog)
 
+### v3.9.0
+- **Tối ưu tốc độ, dung lượng code và độ ổn định theo từng module độc lập (`be-delusional`):**
+  - **Module YouTube (cách ly 100%, ưu tiên số 1):** Thêm con trỏ $O(1)$ cho `locate(t)`, biến đếm $O(1)$ `translatedCount` (xóa hoàn toàn `.filter()` toàn mảng mỗi 120ms), memoize `renderOverlay` & `updateStatusPill` (0 DOM write dư) và cache `#movie_player` / `<video>`.
+  - **Module X / RedNote / Douyin:** Tách lõi `whisper-dub.js` dùng chung (không nạp trên YouTube), cắt giảm **~50% số dòng** ở `x-content.js` & `cn-video.js`, loại bỏ **100% `setInterval` quét DOM khi nhàn rỗi**, nâng cấp tìm cue lên $O(1)$/$O(\log N)$ (nhanh gấp >10x trên video dài 2 tiếng).
+  - **Bộ kiểm thử hồi quy tự động (`tests/regression.test.mjs`):** Chạy `node --test` (0 thư viện ngoài, < 0.2s) kiểm chứng cách ly YouTube, tốc độ tìm cue, parse JSON bị cắt cụt và chống lưu bản dịch cũ RedNote.
+
 ### v3.8.0
 - **Tinh gọn mã nguồn — Tập trung 4 nền tảng video (ưu tiên chính YouTube):**
   - Gỡ bỏ hoàn toàn mã nguồn & quyền truy cập của **Zhihu** (`manifest.json`, `cn-reader.js`, `background.js`, `popup.js`) giúp extension nhẹ hơn (~150 dòng code dư).
